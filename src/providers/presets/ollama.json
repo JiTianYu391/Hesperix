@@ -1,0 +1,34 @@
+{
+  "id": "ollama",
+  "name": "Ollama",
+  "region": "local",
+  "env": [],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "local",
+      "label": {
+        "zh": "本机",
+        "en": "This computer"
+      },
+      "protocol": "openai",
+      "baseURL": "http://localhost:11434/v1",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning",
+          "reasoning_content"
+        ],
+        "effortParam": "reasoning_effort"
+      },
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyless": true,
+  "keyUrl": "https://ollama.com/download",
+  "docs": [
+    "https://docs.ollama.com/openai"
+  ],
+  "modelsDev": []
+}

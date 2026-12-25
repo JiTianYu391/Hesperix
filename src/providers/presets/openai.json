@@ -1,0 +1,41 @@
+{
+  "id": "openai",
+  "name": "OpenAI",
+  "region": "global",
+  "env": [
+    "OPENAI_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "官方 API",
+        "en": "Official API"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.openai.com/v1",
+      "adapter": {
+        "maxTokensParam": "max_completion_tokens",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "reasoning_effort": "none"
+        }
+      },
+      "search": {
+        "kind": "openai-responses"
+      },
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyUrl": "https://platform.openai.com/api-keys",
+  "docs": [
+    "https://developers.openai.com/api/reference/resources/models/methods/list",
+    "https://developers.openai.com/api/docs/guides/reasoning"
+  ],
+  "modelsDev": [
+    "openai"
+  ]
+}

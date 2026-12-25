@@ -1,0 +1,79 @@
+{
+  "id": "siliconflow",
+  "name": "硅基流动 SiliconFlow",
+  "region": "cn",
+  "env": [
+    "SILICONFLOW_API_KEY",
+    "SILICONFLOW_CN_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "cn",
+      "label": {
+        "zh": "国内（siliconflow.cn）",
+        "en": "China (siliconflow.cn)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.siliconflow.cn/v1",
+      "keyUrl": "https://cloud.siliconflow.cn/account/ak",
+      "models": {
+        "path": "/models",
+        "query": {
+          "sub_type": "chat"
+        }
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "disableThinking": {
+          "enable_thinking": false
+        },
+        "effortParam": "reasoning_effort"
+      }
+    },
+    {
+      "id": "global",
+      "label": {
+        "zh": "国际（siliconflow.com）",
+        "en": "Global (siliconflow.com)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.siliconflow.com/v1",
+      "keyUrl": "https://cloud.siliconflow.com/account/ak",
+      "models": {
+        "path": "/models",
+        "query": {
+          "sub_type": "chat"
+        }
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "disableThinking": {
+          "enable_thinking": false
+        },
+        "effortParam": "reasoning_effort"
+      },
+      "modelsDev": [
+        "siliconflow"
+      ]
+    }
+  ],
+  "keyNote": {
+    "zh": "国内站和国际站的 key 不通用。",
+    "en": "Keys from the China and global sites are not interchangeable."
+  },
+  "docs": [
+    "https://docs.siliconflow.cn/docs/userguide/quickstart",
+    "https://docs.siliconflow.cn/docs/api/models-get",
+    "https://docs.siliconflow.com/en/api-reference/models/get-model-list"
+  ],
+  "modelsDev": [
+    "siliconflow-cn"
+  ]
+}

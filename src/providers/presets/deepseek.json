@@ -1,0 +1,63 @@
+{
+  "id": "deepseek",
+  "name": "DeepSeek",
+  "region": "cn",
+  "env": [
+    "DEEPSEEK_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "openai",
+      "label": {
+        "zh": "OpenAI 格式",
+        "en": "OpenAI format"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.deepseek.com",
+      "models": {
+        "path": "/models"
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        },
+        "cacheReadFields": [
+          "prompt_cache_hit_tokens"
+        ]
+      }
+    },
+    {
+      "id": "anthropic",
+      "label": {
+        "zh": "Anthropic 格式",
+        "en": "Anthropic format"
+      },
+      "protocol": "anthropic",
+      "baseURL": "https://api.deepseek.com/anthropic",
+      "models": {
+        "url": "https://api.deepseek.com/models"
+      },
+      "adapter": {
+        "thinking": "enabled"
+      }
+    }
+  ],
+  "keyUrl": "https://platform.deepseek.com/api_keys",
+  "docs": [
+    "https://api-docs.deepseek.com/",
+    "https://api-docs.deepseek.com/api/list-models",
+    "https://api-docs.deepseek.com/guides/anthropic_api",
+    "https://api-docs.deepseek.com/guides/thinking_mode"
+  ],
+  "modelsDev": [
+    "deepseek"
+  ]
+}

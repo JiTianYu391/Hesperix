@@ -1,0 +1,43 @@
+{
+  "id": "openrouter",
+  "name": "OpenRouter",
+  "region": "global",
+  "env": [
+    "OPENROUTER_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "官方 API",
+        "en": "Official API"
+      },
+      "protocol": "openai",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning"
+        ],
+        "replayReasoning": "reasoning_details",
+        "effortParam": "reasoning.effort",
+        "disableThinking": {
+          "reasoning": {
+            "enabled": false
+          }
+        }
+      },
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyUrl": "https://openrouter.ai/settings/keys",
+  "docs": [
+    "https://openrouter.ai/docs/quickstart",
+    "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens"
+  ],
+  "modelsDev": [
+    "openrouter"
+  ]
+}

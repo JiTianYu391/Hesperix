@@ -1,0 +1,147 @@
+{
+  "id": "glm",
+  "name": "智谱 GLM / Z.ai",
+  "region": "cn",
+  "env": [
+    "ZHIPU_API_KEY",
+    "ZAI_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "cn",
+      "label": {
+        "zh": "国内 · 按量计费（bigmodel.cn）",
+        "en": "China · pay as you go (bigmodel.cn)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://open.bigmodel.cn/api/paas/v4",
+      "keyUrl": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
+      },
+      "search": {
+        "kind": "zhipu",
+        "url": "https://open.bigmodel.cn/api/paas/v4/web_search"
+      }
+    },
+    {
+      "id": "cn-coding",
+      "label": {
+        "zh": "国内 · Coding Plan 套餐",
+        "en": "China · Coding Plan"
+      },
+      "protocol": "openai",
+      "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
+      "keyUrl": "https://bigmodel.cn/apikey/coding-plan-per",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
+      },
+      "modelsDev": [
+        "zhipuai-coding-plan"
+      ]
+    },
+    {
+      "id": "global",
+      "label": {
+        "zh": "国际 · 按量计费（z.ai）",
+        "en": "Global · pay as you go (z.ai)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.z.ai/api/paas/v4",
+      "keyUrl": "https://z.ai/manage-apikey/apikey-list",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
+      },
+      "modelsDev": [
+        "zai"
+      ],
+      "search": {
+        "kind": "zhipu",
+        "url": "https://api.z.ai/api/paas/v4/web_search"
+      }
+    },
+    {
+      "id": "global-coding",
+      "label": {
+        "zh": "国际 · Coding Plan 套餐",
+        "en": "Global · Coding Plan"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.z.ai/api/coding/paas/v4",
+      "keyUrl": "https://z.ai/manage-apikey/apikey-list",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
+      },
+      "modelsDev": [
+        "zai-coding-plan"
+      ]
+    }
+  ],
+  "keyNote": {
+    "zh": "标准 API、个人套餐、团队套餐的 key 分开管理，互不通用；国内站和国际站也不通用。",
+    "en": "Standard API and Coding Plan keys are managed separately and are not interchangeable; neither are bigmodel.cn and z.ai keys."
+  },
+  "docs": [
+    "https://docs.bigmodel.cn/cn/guide/develop/openai/introduction",
+    "https://docs.bigmodel.cn/cn/coding-plan/quick-start",
+    "https://docs.bigmodel.cn/cn/guide/capabilities/thinking",
+    "https://docs.z.ai/guides/overview/quick-start",
+    "https://docs.z.ai/devpack/quick-start"
+  ],
+  "modelsDev": [
+    "zhipuai"
+  ]
+}

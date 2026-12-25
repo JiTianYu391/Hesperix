@@ -1,0 +1,41 @@
+{
+  "id": "xai",
+  "name": "xAI",
+  "region": "global",
+  "env": [
+    "XAI_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "官方 API",
+        "en": "Official API"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.grok.com/v1",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": null,
+        "effortParam": "reasoning_effort"
+      },
+      "search": {
+        "kind": "openai-responses"
+      },
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyUrl": "https://console.x.ai/team/default/api-keys",
+  "docs": [
+    "https://docs.grok.com/developers/rest-api-reference/inference/models",
+    "https://docs.grok.com/developers/model-capabilities/text/reasoning"
+  ],
+  "modelsDev": [
+    "xai"
+  ]
+}

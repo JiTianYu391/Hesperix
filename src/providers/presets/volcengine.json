@@ -1,0 +1,69 @@
+{
+  "id": "volcengine",
+  "name": "火山方舟 (豆包)",
+  "region": "cn",
+  "env": [
+    "ARK_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "按量计费",
+        "en": "Pay as you go"
+      },
+      "protocol": "openai",
+      "baseURL": "https://ark.cn-beijing.volces.com/api/v3",
+      "keyUrl": "https://docs.volcengine.com/docs/82379/1541594",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
+      }
+    },
+    {
+      "id": "coding",
+      "label": {
+        "zh": "Coding Plan 套餐",
+        "en": "Coding Plan"
+      },
+      "protocol": "anthropic",
+      "baseURL": "https://ark.cn-beijing.volces.com/api/coding",
+      "keyUrl": "https://docs.volcengine.com/docs/82379/1541594",
+      "models": {
+        "path": "/v1/models",
+        "documented": false
+      },
+      "adapter": {
+        "auth": "bearer",
+        "thinking": "omit"
+      },
+      "modelsDev": [
+        "volcengine-coding-plan"
+      ]
+    }
+  ],
+  "keyNote": {
+    "zh": "套餐地址和按量地址不同：用按量地址会另外计费，不消耗套餐额度。",
+    "en": "The plan has its own address; calling the pay-as-you-go address is billed separately."
+  },
+  "docs": [
+    "https://docs.volcengine.com/docs/82379/1330626",
+    "https://docs.volcengine.com/docs/82379/1928261"
+  ],
+  "modelsDev": [
+    "volcengine"
+  ]
+}
