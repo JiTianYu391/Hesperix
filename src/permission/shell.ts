@@ -208,5 +208,7 @@ export function isReadOnlyGit(args: string[]): boolean {
   const [op, ...rest] = args
   // git accepts any unambiguous abbreviation of a long option, hence the prefix tests.
   if (!op || rest.some(a => /^(--ou|--ext|--textc|--up|--exe|--open|--no-i|--conte|-O)/.test(a))) return false
+  // `git diff <outside> <outside>` compares files that have nothing to do with the repository.
+  if (rest.some(a => /^([/~]|[A-Za-z]:[\\/])|(^|[\\/])\.\.([\\/]|$)/.test(a))) return false
   return Object.hasOwn(GIT_READ, op) && GIT_READ[op]!(rest)
 }

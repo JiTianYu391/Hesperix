@@ -2,6 +2,8 @@
 export interface TextBlock {
   type: 'text'
   text: string
+  /** Written by the program for the model; the interface does not show it. */
+  hidden?: boolean
 }
 export interface ThinkingBlock {
   type: 'thinking'
@@ -94,5 +96,8 @@ export interface ToolSpec {
   schema: JsonSchema
 }
 
-export const textOf = (m: Message): string => m.blocks.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')
+export const textOf = (m: Message): string => m.blocks.flatMap(b => (b.type === 'text' && !b.hidden ? [b.text] : [])).join('')
+export const userText = (text: string, origin: UserMessage['origin'] = 'user'): UserMessage => ({ role: 'user', blocks: [{ type: 'text', text }], origin })
+/** Wraps a note from the program so the model can tell it from the user's words. */
+export const reminder = (text: string): TextBlock => ({ type: 'text', text: `<reminder>\n${text}\n</reminder>`, hidden: true })
 export const toolCalls = (m: Message): ToolCallBlock[] => m.blocks.filter((b): b is ToolCallBlock => b.type === 'tool_call')

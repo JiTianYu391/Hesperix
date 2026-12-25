@@ -50,7 +50,7 @@ describe('shell reader', () => {
   it.each([
     ['git status', true], ['git diff HEAD~1 | head -5', true], ['ls -la && pwd', true], ['git log --oneline -5', true],
     ['git branch -D x', false], ['git diff --output=x', false], ['git diff --ext-diff', false], ['git diff --outp=x', false], ['git diff --no-index a b', false], ['git -c core.pager=x log', false],
-    ['git stash', false], ['git stash list', true], ['cat a > b', false], ['cat $(rm x)', false], ['cat $FILE', false], ['find . -delete', false], ['rm x', false], ['ls; rm x', false], ['ls\nrm x', false], ['echo `rm x`', false], ['tree -o x', false], ['', false],
+    ['git stash', false], ['git diff /etc/passwd /dev/null', false], ['git diff ../x', false], ['git diff main..dev', true], ['git stash list', true], ['cat a > b', false], ['cat $(rm x)', false], ['cat $FILE', false], ['find . -delete', false], ['rm x', false], ['ls; rm x', false], ['ls\nrm x', false], ['echo `rm x`', false], ['tree -o x', false], ['', false],
   ])('read-only: %s → %s', (c, want) => expect(isReadOnlyCommand(c)).toBe(want))
 })
 

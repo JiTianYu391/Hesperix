@@ -26,7 +26,7 @@ export interface PermissionRequest {
 export type PermissionAnswer = { type: 'once' } | { type: 'always' } | { type: 'deny'; reason?: string }
 export type AskPermission = (req: PermissionRequest, signal: AbortSignal) => Promise<PermissionAnswer>
 
-export type Decision = { type: 'allow' } | { type: 'deny'; reason: string } | { type: 'ask'; reason?: string }
+export type Decision = { type: 'allow' } | { type: 'deny'; reason: string } | { type: 'ask'; reason?: string; /** Set by a rule or a safeguard: a hook may not answer it. */ firm?: boolean }
 
 const PROGRAM_RUNNERS = /^(sudo|su|doas|rm|rmdir|dd|mkfs|chmod|chown|curl|wget|ssh|scp|bash|sh|zsh|fish|pwsh|powershell|python\d*|node|deno|bun|ruby|perl|php|npx|pnpx|bunx|uvx|xargs|find|env|eval|docker|kubectl|osascript|awk|sed|tee|make)$/
 
@@ -124,7 +124,7 @@ export class PermissionEngine {
       if (a.kind === 'command' && !readOnly) return { type: 'deny', reason: L('计划模式下只能运行只读命令。', 'Plan mode only allows read-only commands.') }
     }
     const ask = match('ask')[0] ?? this.commandTouches('ask', a)
-    if (ask) return { type: 'ask', reason: L(`规则要求确认：${ask.text}`, `Rule asks for confirmation: ${ask.text}`) }
+    if (ask) return { type: 'ask', firm: true, reason: L(`规则要求确认：${ask.text}`, `Rule asks for confirmation: ${ask.text}`) }
     if (a.kind === 'search' || a.kind === 'agent' || readOnly) return { type: 'allow' }
     if (a.kind === 'read') {
       if (a.paths.every(this.readable) || match('allow', extraAllow).length) return { type: 'allow' }
@@ -132,8 +132,8 @@ export class PermissionEngine {
     }
     if (a.kind === 'write') {
       const prot = a.paths.find(p => isProtected(this.root, p))
-      if (prot) return { type: 'ask', reason: L('这个文件会影响以后自动运行的内容，每次都要确认', 'This file controls what runs automatically, so it is confirmed every time') }
-      if (a.confirm) return { type: 'ask' }
+      if (prot) return { type: 'ask', firm: true, reason: L('这个文件会影响以后自动运行的内容，每次都要确认', 'This file controls what runs automatically, so it is confirmed every time') }
+      if (a.confirm) return { type: 'ask', firm: true }
       if (mode === 'accept-edits') return { type: 'allow' }
     }
     if (a.kind === 'command') {

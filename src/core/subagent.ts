@@ -1,0 +1,69 @@
+import type { PermissionMode } from '../permission/engine.ts'
+import type { Tool } from '../tools/tool.ts'
+import { Agent, type AgentOptions, type Target } from './agent.ts'
+import type { AgentEvent, TurnResult } from './events.ts'
+import type { TaskRegistry } from './tasks.ts'
+import { userText } from './types.ts'
+
+export interface SubAgentRequest {
+  name: string
+  prompt: string
+  system: string
+  tools: Tool[]
+  mode?: PermissionMode
+  target?(): Target
+  maxSteps?: number
+  cwd?: string
+  root?: string
+  permissions?: AgentOptions['permissions']
+  run?: string
+  phase?: string
+  signal: AbortSignal
+  onEvent?(e: AgentEvent): void
+}
+
+export type SubAgentHost = Pick<AgentOptions, 'cwd' | 'root' | 'target' | 'permissions' | 'ask' | 'hooks' | 'extraAllow'> & { tasks: TaskRegistry }
+
+/** Runs one sub-agent to completion under the same permissions as the main agent. */
+export async function runSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId?: string): Promise<TurnResult> {
+  const { tasks } = host
+  const id = taskId ?? tasks.create({ name: r.name, prompt: r.prompt, ...(r.run ? { run: r.run } : {}), ...(r.phase ? { phase: r.phase } : {}) }).id
+  const signal = AbortSignal.any([r.signal, tasks.signal(id)])
+  const usage = { input: 0, output: 0 }
+  let steps = 0
+  const log: string[] = []
+  const agent = new Agent({
+    cwd: r.cwd ?? host.cwd,
+    root: r.root ?? host.root,
+    target: r.target ?? host.target,
+    tools: () => r.tools,
+    system: r.system,
+    permissions: r.permissions ?? host.permissions,
+    ask: host.ask,
+    ...(host.extraAllow ? { extraAllow: host.extraAllow } : {}),
+    ...(r.mode ? { mode: r.mode } : {}),
+    // Prompt and stop hooks belong to the user's own turns.
+    hooks: host.hooks && { ...bindHooks(host.hooks), userPromptSubmit: async () => ({}), stop: async () => ({}) },
+    name: r.name,
+    maxSteps: r.maxSteps ?? 100,
+    gate: () => tasks.gate(id),
+    emit(e) {
+      r.onEvent?.(e)
+      if (e.type === 'tool_start') {
+        log.push(`${e.label}(${e.title})`)
+        if (log.length > 50) log.shift()
+        tasks.update(id, { activity: `${e.label}(${e.title})`, log: [...log] })
+      } else if (e.type === 'assistant') {
+        usage.input += e.message.usage?.input ?? 0
+        usage.output += e.message.usage?.output ?? 0
+        tasks.update(id, { usage: { ...usage }, steps: ++steps })
+      }
+    },
+  })
+  tasks.update(id, { status: 'running', startedAt: Date.now() })
+  const res = await agent.run(userText(r.prompt), signal).catch((e): TurnResult => ({ reason: 'error', text: String((e as Error).message), ms: 0, usage, steps }))
+  tasks.update(id, { status: res.reason === 'done' ? 'done' : res.reason === 'aborted' ? 'stopped' : 'failed', endedAt: Date.now(), result: res.text || (res.error?.message ?? '') })
+  return res
+}
+
+const bindHooks = (h: NonNullable<AgentOptions['hooks']>) => ({ preToolUse: h.preToolUse.bind(h), postToolUse: h.postToolUse.bind(h) })

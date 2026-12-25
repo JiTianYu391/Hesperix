@@ -14,7 +14,7 @@
 ## 阶段
 
 - [x] 1 验证渲染：cell buffer、diff、鼠标、波纹、终端复原（pty 实测）
-- [ ] 2 Agent 核心
+- [x] 2 Agent 核心：供应商 15 家、模型列表、effort、工具 13 个、权限引擎、会话与压缩、子 Agent、`-p`、`provider` 命令（单测 163、e2e 13）
 - [ ] 3 完整 TUI
 - [ ] 4 生态兼容
 - [ ] 5 supercode
