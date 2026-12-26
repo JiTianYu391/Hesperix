@@ -70,9 +70,10 @@ export function builtinCommands(ui: UI): Command[] {
         return null
       })
     }, { args: L('[重点]', '[focus]') }),
-    add('usage', L('token、缓存命中率和花费', 'tokens, cache hit rate and cost'), async () => { const { usageText } = await import('../../core/usage-text.ts'); ui.page(L('用量', 'Usage'), () => usageText(rt)) }, { busy: true }),
+    add('usage', L('token、缓存命中率和花费', 'tokens, cache hit rate and cost'), async () => { const { usageText } = await import('../../core/usage-text.ts'); ui.page(L('用量', 'Usage'), () => usageText(rt)).compact = true }, { busy: true }),
     add('clear', L('开始新对话', 'start a new conversation'), () => ui.clear()),
     add('config', L('设置', 'settings'), () => configure(ui), { busy: true }),
+    add('upgrade', L('从 npm 更新并自动重启', 'update from npm and restart'), () => ui.upgrade(), { busy: true }),
     add('exit', L('退出', 'quit'), () => ui.o.onExit(0), { busy: true }),
   ]
 }

@@ -9,7 +9,7 @@ import type { LoadedSession } from '../../core/session.ts'
 import { textOf, type Usage, type UserMessage } from '../../core/types.ts'
 import type { PermissionAnswer, PermissionMode, PermissionRequest } from '../../permission/engine.ts'
 import { displayPath } from '../../permission/paths.ts'
-import { errorAdvice } from '../../providers/errors.ts'
+import { errorAdvice, retryTitle } from '../../providers/errors.ts'
 import { listFiles } from '../../tools/search.ts'
 import { VERSION } from '../../version.ts'
 import { ripple, RIPPLE_MS } from '../animation.ts'
@@ -44,6 +44,7 @@ export interface UIOptions {
   mouse: boolean
   animation: boolean
   onExit(code: number): void
+  onRestart(bin: string): void
 }
 
 const TYPING_MS = 800
@@ -71,6 +72,10 @@ export class UI {
   mouse: boolean
   /** Alt+W: the keyword in the current text is just a word. */
   keywordOff = false
+  private updating = false
+  private installing = false
+  private otherCommands = 0
+  private delivering = 0
   private abort: AbortController | null = null
   private live: { thinking?: Entry & { kind: 'thinking' }; text?: Entry & { kind: 'text' }; tools: Map<string, ToolEntry> } = { tools: new Map() }
   private compacting: (Entry & { kind: 'compact' }) | null = null
@@ -341,7 +346,7 @@ export class UI {
         break
       case 'retry':
         this.discard()
-        if (w) Object.assign(w, { phase: 'retry', retry: { attempt: e.attempt, max: e.max, until: Date.now() + e.delayMs, why: errorAdvice(e.error).title } })
+        if (w) Object.assign(w, { phase: 'retry', retry: { attempt: e.attempt, max: e.max, until: Date.now() + e.delayMs, why: retryTitle(e.error) } })
         break
       case 'tool_start': {
         let t = this.live.tools.get(e.id)
@@ -443,6 +448,14 @@ export class UI {
     void this.deliver(text, shown, once)
   }
   private async deliver(text: string, shown: string, once: boolean): Promise<void> {
+    this.delivering++
+    try {
+      await this.sendMessage(text, shown, once)
+    } finally {
+      this.delivering--
+    }
+  }
+  private async sendMessage(text: string, shown: string, once: boolean): Promise<void> {
     const m: UserMessage = { ...(await this.rt.message(text)), ...(shown === text ? {} : { label: shown }) }
     if (this.busy) {
       this.queued.push(m)
@@ -454,11 +467,40 @@ export class UI {
     await this.turn(m, once)
   }
 
-  async command(c: Command, args: string): Promise<void> {
+  async upgrade(): Promise<void> {
+    if (this.updating) return this.say(L('升级已在进行中', 'Upgrade already in progress'))
+    this.updating = true
     try {
+      this.say(L('正在检查 npm 更新…', 'Checking npm for updates…'), 180_000)
+      const { prepareUpgrade } = await import('../../core/upgrade.ts')
+      const upgrade = await prepareUpgrade()
+      if (!upgrade) return this.say(L('已是最新版本 ', 'Already up to date · ') + VERSION)
+      const occupied = () => this.busy || this.otherCommands || this.delivering || this.rt.tasks.active || this.dialog || this.editor.text || this.queued.length
+      if (occupied()) {
+        this.say(L('已下载，任务结束且输入框清空后自动升级', 'Downloaded. Waiting for tasks to finish and the input to clear.'), 60_000)
+        while (occupied()) await new Promise(r => setTimeout(r, 250))
+      }
+      this.installing = true
+      this.say(L('正在安装，完成后自动重启… ', 'Installing and restarting… ') + upgrade.version, 200_000)
+      const bin = await upgrade.install()
+      this.o.onRestart(bin)
+    } catch (e) {
+      this.installing = false
+      this.toast = null
+      throw e
+    } finally {
+      if (!this.installing) this.updating = false
+    }
+  }
+  async command(c: Command, args: string): Promise<void> {
+    if (this.installing) return
+    try {
+      if (c.name !== 'upgrade') this.otherCommands++
       await c.run(args)
     } catch (e) {
       this.notice('error', (e as Error).message)
+    } finally {
+      if (c.name !== 'upgrade') this.otherCommands--
     }
     this.bump()
   }
@@ -627,6 +669,7 @@ export class UI {
   inputWidth = 40
 
   private onPaste(text: string): void {
+    if (this.installing) return
     const d = this.dialog
     const clean = text.replace(/\r\n?/g, '\n')
     if (d) {
@@ -646,6 +689,7 @@ export class UI {
   }
 
   private onKey(e: KeyEvent): void {
+    if (this.installing) return
     this.handleKey(e)
     this.bump()
   }

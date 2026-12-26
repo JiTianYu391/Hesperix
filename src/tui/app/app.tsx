@@ -558,10 +558,10 @@ function Page({ ui, d }: { ui: UI; d: PageDialog }) {
   const { theme: t, width, height } = ui.screen
   const { lines } = renderEntry(d.entry(), { width: Math.max(4, width - 5), theme: t, now: Date.now(), animation: false, hover: false, colors: ui.colors, thinking: 'expanded' })
   d.rows = lines.length
-  d.height = Math.max(1, Math.min(d.rows, height - 5))
+  d.height = Math.max(1, Math.min(d.rows, d.compact ? Math.floor(height * 0.5) - 3 : height - 5))
   d.move(0)
   return (
-    <Box border={t.accent} paddingX={1} title={[{ text: ' ' + d.title + ' ', style: { fg: t.accent, attrs: Attr.bold } }]} grow={1}>
+    <Box border={t.accent} paddingX={1} title={[{ text: ' ' + d.title + ' ', style: { fg: t.accent, attrs: Attr.bold } }]} grow={d.compact ? 0 : 1}>
       <Canvas height={d.height} shrink={0} paint={c => {
         for (let y = 0; y < d.height; y++) paintLine(c.buf, c.rect.x, c.rect.y + y, lines[y + d.scroll] ?? [], c.clip)
         c.selectable({ id: 'page', rect: c.rect, scroll: d.scroll, row: r => lines[r] ?? null })
@@ -574,7 +574,7 @@ function Page({ ui, d }: { ui: UI; d: PageDialog }) {
 export function App({ ui }: { ui: UI }) {
   useUI(ui)
   const d = ui.dialog
-  if (d?.kind === 'page') return <Box width="100%" height="100%"><Page ui={ui} d={d} /><Status ui={ui} /></Box>
+  if (d?.kind === 'page' && !d.compact) return <Box width="100%" height="100%"><Page ui={ui} d={d} /><Status ui={ui} /></Box>
   return (
     <Box width="100%" height="100%">
       <Conversation ui={ui} />
@@ -583,7 +583,7 @@ export function App({ ui }: { ui: UI }) {
       <Queued ui={ui} />
       <Box shrink={0} marginTop={1}>
         {!d && <CompletionList ui={ui} />}
-        {!d ? <InputBox ui={ui} /> : d.kind === 'pick' ? <Pick ui={ui} d={d} /> : d.kind === 'prompt' ? <Prompt ui={ui} d={d} /> : d.kind === 'permission' ? <Permission ui={ui} d={d} /> : <SliderPanel ui={ui} d={d} />}
+        {!d ? <InputBox ui={ui} /> : d.kind === 'page' ? <Page ui={ui} d={d} /> : d.kind === 'pick' ? <Pick ui={ui} d={d} /> : d.kind === 'prompt' ? <Prompt ui={ui} d={d} /> : d.kind === 'permission' ? <Permission ui={ui} d={d} /> : <SliderPanel ui={ui} d={d} />}
       </Box>
       <Status ui={ui} />
     </Box>

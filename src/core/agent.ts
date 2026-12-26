@@ -102,6 +102,8 @@ export class Agent {
   private readonly seen = new Map<string, number>()
   private readonly reads = new Map<string, ReadMark[]>()
   readonly cache = new CacheWatch()
+  // Bounded in-memory diagnostics. Do not persist prompts, response bodies or URLs.
+  readonly failures: { kind: string; status?: number; elapsed: number; attempt: number }[] = []
   /** Fingerprint of system prompt and tools the stored history was made with. */
   private prefix: string | undefined
   private resumed = false
@@ -308,12 +310,14 @@ export class Agent {
     const base = Number(env('RETRY_BASE_MS')) || 1000
     for (let attempt = 1; ; attempt++) {
       let partial = ''
+      let sent = Date.now()
       let started = () => {}
       const idle = new AbortController()
       let timer = setTimeout(() => idle.abort(), idleMs)
       try {
         if (messages.length === 1 && this.o.gatePrefix) started = await this.o.gatePrefix.enter(`${t.endpoint.id}/${t.model.id}/${t.effort ?? ''}/${this.prefix}`, minutes, signal)
         if (!quiet) this.o.emit({ type: 'request', ...(t.effort ? { effort: t.effort } : {}) })
+        sent = Date.now()
         const req: ChatRequest = { conversationId: this.conversationId, cwd: this.o.cwd, endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools, effort: t.effort, signal: AbortSignal.any([signal, idle.signal]), ...(cacheKey ? { cacheKey } : {}) }
         const names = new Map<string, { name: string; chars: number }>()
         for await (const ev of client.stream(req)) {
@@ -344,6 +348,8 @@ export class Agent {
       } catch (err) {
         if (signal.aborted) throw new Interrupted(partial)
         const e = idle.signal.aborted ? new ProviderError('interrupted', L(`${Math.round(idleMs / 1000)} 秒没有收到数据`, `No data for ${Math.round(idleMs / 1000)} s`)) : classifyError(err)
+        this.failures.push({ kind: e.kind, status: e.status, elapsed: Date.now() - sent, attempt })
+        if (this.failures.length > 6) this.failures.shift()
         const wait = e.retryAfterMs ?? Math.min(30_000, base * 2 ** (attempt - 1)) * (0.8 + Math.random() * 0.4)
         if (!e.retryable || attempt > RETRIES || wait > 120_000) throw e
         this.o.emit({ type: 'retry', error: e, attempt, max: RETRIES, delayMs: wait })

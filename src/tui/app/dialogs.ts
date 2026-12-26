@@ -279,6 +279,7 @@ export class SliderDialog {
 
 export class PageDialog {
   readonly kind = 'page'
+  compact = false
   shortcuts = true
   copy?: () => void
   closed: Promise<void>

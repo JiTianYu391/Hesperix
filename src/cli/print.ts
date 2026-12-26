@@ -2,7 +2,7 @@ import type { AgentEvent, TurnResult } from '../core/events.ts'
 import { L } from '../core/i18n.ts'
 import { Runtime } from '../core/runtime.ts'
 import { userText } from '../core/types.ts'
-import { errorAdvice } from '../providers/errors.ts'
+import { errorAdvice, retryTitle } from '../providers/errors.ts'
 import { type Args, UsageError } from './args.ts'
 import { pickSession, startModel } from './start.ts'
 
@@ -68,7 +68,7 @@ export async function runPrint(a: Args): Promise<number> {
         if (l) process.stdout.write(`${JSON.stringify(l)}\n`)
       }
       if (e.type === 'notice') err(e.text)
-      else if (e.type === 'retry') err(L(`${errorAdvice(e.error).title}，${Math.ceil(e.delayMs / 1000)} 秒后重试（${e.attempt}/${e.max}）`, `${errorAdvice(e.error).title}; retrying in ${Math.ceil(e.delayMs / 1000)} s (${e.attempt}/${e.max})`))
+      else if (e.type === 'retry') err(L(`${retryTitle(e.error)}，${Math.ceil(e.delayMs / 1000)} 秒后重试（${e.attempt}/${e.max}）`, `${retryTitle(e.error)}; retrying in ${Math.ceil(e.delayMs / 1000)} s (${e.attempt}/${e.max})`))
       else if (e.type === 'tool_end' && e.result.isError && e.result.text.startsWith('Not permitted')) err(`${e.result.name}: ${e.result.text}`)
     },
   })

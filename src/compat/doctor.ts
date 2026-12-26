@@ -17,6 +17,13 @@ export function doctorText(rt: Runtime): string {
     `- ${L('信任', 'Trust')}: ${rt.trusted ? L('已信任这个项目', 'this project is trusted') : L('未信任：项目里的 MCP、hooks 和放行规则不生效', 'not trusted: MCP servers, hooks and allow rules of the project are inactive')}`,
     `- ${L('模型', 'Model')}: ${rt.selected ? `${rt.selected.endpoint.name} / ${rt.selected.ref.id}` : L('未选择', 'none')}`,
   ]
+  const proxy = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy'].filter(key => process.env[key])
+  if (proxy.length) out.push('- ' + L('已配置代理变量', 'Proxy settings') + ' · ' + proxy.join(', '))
+  if (rt.agent.failures.length) {
+    out.push('', '## ' + L('最近的请求失败', 'Recent request failures'))
+    for (const f of rt.agent.failures.slice().reverse())
+      out.push('- ' + L('第 ' + f.attempt + ' 次尝试', 'Attempt ' + f.attempt) + ' · ' + f.kind + (f.status ? ' · HTTP ' + f.status : '') + ' · ' + f.elapsed + ' ms')
+  }
   if (!eco) return out.join('\n')
   const section = (title: string, rows: string[]) => out.push('', `## ${title}`, ...(rows.length ? rows.map(r => `- ${r}`) : [`- ${L('没有', 'none')}`]))
   const kind = (k: string) => eco.report.loaded.filter(x => x.kind === k).map(x => `${x.name} — \`${at(x.source)}\``)

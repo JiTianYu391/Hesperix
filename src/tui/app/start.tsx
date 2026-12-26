@@ -18,6 +18,7 @@ export async function startTui(a: Args): Promise<number> {
   const cfg = loadConfig()
   const term = new Terminal({ mouse: a.mouse ?? cfg.mouse ?? true })
   monochrome.on = term.depth === 'none'
+  let restartBin: string | undefined
   let crash: unknown
   let leave: (code: number) => void = () => {}
   const finished = new Promise<number>(r => {
@@ -33,6 +34,10 @@ export async function startTui(a: Args): Promise<number> {
     mouse: term.mouse,
     animation: (a.animation ?? cfg.animation ?? true) && !process.env.NO_COLOR,
     onExit: code => leave(code),
+    onRestart: bin => {
+      restartBin = bin
+      leave(0)
+    },
     ...(a.mode ? { mode: a.mode } : {}),
   })
   ui.builtins = builtinCommands(ui)
@@ -78,6 +83,11 @@ export async function startTui(a: Args): Promise<number> {
   screen.stop()
   await Promise.race([ui.rt.close(), new Promise(r => setTimeout(r, 1500))])
   if (crash) throw crash
+  if (restartBin) {
+    const { restart, restartArgs } = await import('../../core/upgrade.ts')
+    const ref = ui.rt.selected?.ref
+    return restart(restartBin, restartArgs(a, id, ui.rt.supercode, ref && ref.provider + '/' + ref.id, ui.rt.effort))
+  }
   if (id) process.stdout.write(`${L('继续这次会话', 'Resume this session')}: ${BRAND.command} --resume ${id.slice(0, 8)}\n`)
   return code
 }

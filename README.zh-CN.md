@@ -4,7 +4,7 @@
 
 [English](README.md) · [兼容表](COMPATIBILITY.md) · [参与开发](CONTRIBUTING.md)
 
-> 0.2.0 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
+> 0.2.1 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
 
 - **自带模型**：DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、火山方舟、硅基流动、Anthropic、OpenAI、Gemini、xAI、Mistral、OpenRouter，本机的 Ollama 和 LM Studio，以及任何 OpenAI 或 Anthropic 兼容接口。模型列表从厂商实时获取。
 - **复用现有配置**：直接读取 `CLAUDE.md`、`AGENTS.md`、`.claude/`、`.agents/`、`.mcp.json`、hooks、子 Agent 和插件，只读不写。
@@ -42,6 +42,10 @@ hesperix                    # 在你的项目目录里运行
 用同一台设备的浏览器完成 [ChatGPT 授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)。登录面板按 `c` 可复制链接。凭据保存在 `~/.hesperix/chatgpt/`，到期前自动刷新。运行 `hesperix provider remove openai-chatgpt` 撤销会话，保留本机注册信息以便再次登录。套餐用量以账号为准，默认不套用 API 单价。
 
 任务运行时可打开 `/usage`、`/help`、`/doctor` 和 `/diff` 独立面板。滚轮或 PgUp/PgDn 翻页，Esc 关闭。供应商、模型和思考强度也可以随时切换，后续请求生效。`/clear`、`/resume` 和 `/compact` 需等任务结束。
+
+输入 `/upgrade` 可以边工作边下载 npm 新版。任务结束、弹窗关闭且输入框清空后，Hesperix 会安装、校验版本、自动重启并恢复当前会话。已是最新版时不会重启。匹配的 npm 全局安装会原地更新。源码、npx 和项目本地安装从 `~/.hesperix/versions/` 的独立副本重启，原项目保持不变。
+
+`/usage` 在状态栏上方展开简洁的用量面板。遇到重试可在 `/doctor` 查看最近的失败类型、可用的 HTTP 状态码和耗时。代理设置只显示变量名。
 
 使用 Claude Agent 时，先在本机运行 `claude auth login`，再运行 `hesperix provider add claude-agent`。用 `hesperix provider test claude-agent` 检查连接。Claude CLI 管理登录，Hesperix 负责工具调用、权限、hooks 和会话历史。
 

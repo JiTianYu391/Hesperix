@@ -101,11 +101,14 @@ describe('orchestration', () => {
     let together = 0
     let peak = 0
     const seenA: string[] = []
+    const bothStarted = Promise.withResolvers<void>()
     const rt = await start(plan([T('look', { kind: 'explore', files: [] }), T('a', { depends_on: ['look'] }), T('b', { depends_on: ['look'] })], { checks: ['test -f a.txt && grep -q new b.txt'] }), async t => {
       if (t.role === 'worker' && t.step === 0) {
         together++
         peak = Math.max(peak, together)
-        await new Promise(r => setTimeout(r, 60))
+        // Neither worker may write until both have observed the unmerged checkout.
+        if (together === 2) bothStarted.resolve()
+        await bothStarted.promise
         together--
         seenA.push(readFileSync(path.join(t.dir, 'a.txt'), 'utf8'), readFileSync(path.join(t.dir, 'dirty.txt'), 'utf8'))
         expect(t.dir.startsWith(repo)).toBe(false)

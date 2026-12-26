@@ -24,7 +24,7 @@ stdout.on('data', (d: Buffer) => (bytes += d.length))
 const screen = new Screen(new Terminal({ stdin, stdout, depth: 'truecolor' }), e => {
   throw e
 })
-const ui = new UI(screen, { cwd: home, animation: true, mouse: true, onExit() {} })
+const ui = new UI(screen, { cwd: home, animation: true, mouse: true, onExit() {}, onRestart() {} })
 screen.start(<App ui={ui} />)
 
 // Lets the fake terminal swallow the frame; otherwise back-pressure skips the next one.

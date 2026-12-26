@@ -4,7 +4,7 @@ Open-source terminal coding agent. Bring your own model; reuse the Agent Skills,
 
 [简体中文](README.zh-CN.md) · [Compatibility](COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 
-> Early release 0.2.0. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
+> Early release 0.2.1. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
 
 - **Your model.** DeepSeek, Kimi, GLM, Qwen, MiniMax, Volcengine Ark, SiliconFlow, Anthropic, OpenAI, Gemini, xAI, Mistral, OpenRouter, local Ollama and LM Studio, and any endpoint that speaks the OpenAI or Anthropic protocol. Model lists come live from the vendor.
 - **Your setup.** Reads `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, hooks, sub-agents and plugins as they are, and never writes to them.
@@ -42,6 +42,10 @@ For OpenAI, select an option in `/provider` or run one of these commands. All th
 Use a browser on the same device for [ChatGPT authorization](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Press `c` in the login panel to copy the URL. Session credentials are stored under `~/.hesperix/chatgpt/` and refreshed automatically. Run `hesperix provider remove openai-chatgpt` to revoke the session. The local registration is retained for later sign-ins. Plan usage depends on your account. API prices are omitted for ChatGPT.
 
 During a task, open `/usage`, `/help`, `/doctor` or `/diff` in a separate panel. Scroll with the wheel or PgUp/PgDn and close with Esc. You can change providers, models and effort while a request is in flight. Changes take effect on subsequent requests. Wait until the task finishes for `/clear`, `/resume` and `/compact`.
+
+Run `/upgrade` to fetch the latest npm release while you work. Hesperix waits for active tasks, dialogs and drafts to clear, verifies the installation, then restarts and resumes this session. It updates the matching global npm installation in place. Source, npx and local installs restart from a separate copy in `~/.hesperix/versions/` and leave the project untouched. If already up to date, it keeps running.
+
+`/usage` opens a compact view above the status bar. After a retry, check `/doctor` for recent failure types, HTTP status when available and elapsed time. It shows proxy variable names without their values.
 
 For Claude Agent, run `claude auth login` locally, then `hesperix provider add claude-agent`. Check the connection with `hesperix provider test claude-agent`. The Claude CLI manages login. Hesperix handles tool calls, permissions, hooks and history.
 

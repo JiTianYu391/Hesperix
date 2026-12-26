@@ -30,6 +30,8 @@ it('shows the hit rate, the bill, the price of a switch and the reason of a drop
   // 91,000 of 200,000 tokens were cached: 109,000 × $2 + 91,000 × $0.20 + 400 × $8, per million.
   expect(p.screen()).toContain('$0.239')
   expect(p.screen()).toContain('46%')
+  expect(p.screen()).toContain('fourth')
+  expect(p.screen()).not.toContain('| fake/fake-large')
   p.write('/model\r')
   await p.waitFor('Choose a model')
 })
@@ -55,4 +57,14 @@ it('keeps a running turn alive while inspecting panels and switching effort', as
   expect(fake.requests).toHaveLength(1)
   p.write('\x1b')
   await p.waitFor('Interrupted')
+})
+
+it('retains only safe retry metadata for /doctor after a transient gateway failure', async () => {
+  fake.script = [{ status: 502, body: 'private gateway response' }, { text: 'recovered' }]
+  await open()
+  await say('retry test')
+  await p.waitFor('recovered')
+  p.write('/doctor\r')
+  await p.waitFor('HTTP 502')
+  expect(p.screen()).not.toContain('private gateway response')
 })

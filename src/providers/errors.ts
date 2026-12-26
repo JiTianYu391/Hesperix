@@ -72,7 +72,14 @@ function messageOf(o: unknown): string {
   return [inner.type, inner.code, inner.message].filter(v => typeof v === 'string' && v).join(': ') || JSON.stringify(o)
 }
 
+export function retryTitle(e: ProviderError): string {
+  const title = errorAdvice(e).title
+  return e.status ? title + ' · HTTP ' + e.status : title
+}
+
 export function errorAdvice(e: ProviderError, keyUrl?: string): { title: string; hint: string } {
+  if (e.kind === 'auth' && /ChatGPT/.test(e.message))
+    return { title: L('ChatGPT 授权失败', 'ChatGPT authorization failed'), hint: L('请在 /provider 里重新登录 ChatGPT', 'Sign in to ChatGPT again in /provider') }
   if (/Claude Agent|Claude CLI|claude-agent-sdk/.test(e.message) && (e.kind === 'auth' || e.kind === 'address'))
     return { title: L('Claude Agent 不可用', 'Claude Agent unavailable'), hint: L('检查本机 Claude CLI 安装并运行 claude auth login', 'Check the local Claude CLI installation and run claude auth login') }
   const at = keyUrl ? ` ${keyUrl}` : ''

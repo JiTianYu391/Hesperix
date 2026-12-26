@@ -67,8 +67,8 @@ async function* stream(req: ChatRequest): AsyncGenerator<StreamEvent> {
           if (id) yield { type: 'tool_input', id, delta: ev.delta }
           break
         }
-        case 'error': throw new Error(ev.message)
-        case 'response.failed': throw new Error(ev.response.error?.message ?? 'Responses API failed')
+        case 'error': throw new Error([ev.code, ev.message].filter(Boolean).join(' · '))
+        case 'response.failed': throw new Error([ev.response.error?.code, ev.response.error?.message ?? 'Responses API failed'].filter(Boolean).join(' · '))
         case 'response.incomplete':
         case 'response.completed': {
           const { output, usage: u } = ev.response
@@ -98,7 +98,9 @@ async function* stream(req: ChatRequest): AsyncGenerator<StreamEvent> {
     throw new ProviderError('interrupted', 'Responses stream ended without a terminal event')
   } catch (err) {
     if (req.signal?.aborted) throw new ProviderError('aborted', 'aborted')
-    throw classifyError(err)
+    const error = classifyError(err)
+    if (req.endpoint.chatgpt && error.kind === 'auth') throw new ProviderError('auth', 'ChatGPT: ' + error.message, error.status)
+    throw error
   }
 }
 

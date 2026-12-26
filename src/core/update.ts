@@ -62,7 +62,7 @@ export async function checkQuietly(now = Date.now()): Promise<string | undefined
       c = { at: now, ...(version ? { version } : {}) }
       writeJson(FILE(), c)
     }
-    return c.version && newer(c.version, VERSION) ? L(`有新版本 ${c.version}（当前 ${VERSION}）：${upgradeCommand()}`, `Version ${c.version} is available (you have ${VERSION}): ${upgradeCommand()}`) : undefined
+    return c.version && newer(c.version, VERSION) ? L(`有新版本 ${c.version}（当前 ${VERSION}），输入 /upgrade 自动升级`, `Version ${c.version} is available (you have ${VERSION}). Run /upgrade to update`) : undefined
   } catch {
     return undefined
   }

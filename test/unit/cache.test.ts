@@ -335,7 +335,8 @@ describe('the first of several', () => {
     expect(new Set(s).size).toBe(1)
     // Sub-agents count in the bill.
     expect(rt.ledger.rows.get('fake/fake-large')!.requests).toBe(5)
-    expect(usageText(rt)).toContain('| fake/fake-large | 5 |')
+    expect(usageText(rt)).toMatch(/fake\/fake-large.*5/)
+    expect(usageText(rt)).not.toContain('|')
   })
 })
 
