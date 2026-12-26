@@ -40,27 +40,31 @@ export const searchSchema = z.discriminatedUnion('kind', [
 ])
 export type VendorSearch = z.infer<typeof searchSchema>
 
-export const variantSchema = z.strictObject({
+const common = {
   id: z.string().regex(/^[a-z0-9-]+$/),
   label,
-  protocol: z.enum(['openai', 'anthropic']),
-  baseURL: httpURL,
   keyUrl: z.url().optional(),
   /** Values such as a workspace ID that fill `{name}` in baseURL. */
   params: z
     .array(z.strictObject({ name: z.string(), label, pattern: z.string().optional(), default: z.string().optional(), options: z.array(z.string()).optional() }))
     .optional(),
-  models: z.strictObject({
-    path: z.string().startsWith('/').optional(),
-    url: httpURL.optional(),
-    query: z.record(z.string(), z.string()).optional(),
-    /** false when the vendor's docs do not mention a list endpoint; a 404 is then expected. */
-    documented: z.boolean().optional(),
-  }),
   adapter: adapterSchema.default({}),
   search: searchSchema.optional(),
   modelsDev: z.array(z.string()).optional(),
-})
+}
+export const variantSchema = z.discriminatedUnion('protocol', [
+  z.strictObject({ ...common, protocol: z.literal('claude-agent'), baseURL: z.literal('local://claude-agent') }),
+  z.strictObject({
+    ...common, protocol: z.enum(['openai', 'anthropic']), baseURL: httpURL,
+    models: z.strictObject({
+      path: z.string().startsWith('/').optional(),
+      url: httpURL.optional(),
+      query: z.record(z.string(), z.string()).optional(),
+      /** false when the vendor's docs do not mention a list endpoint; a 404 is then expected. */
+      documented: z.boolean().optional(),
+    }),
+  }),
+])
 export type Variant = z.infer<typeof variantSchema>
 
 export const presetSchema = z

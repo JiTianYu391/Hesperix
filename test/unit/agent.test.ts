@@ -246,3 +246,14 @@ describe('agent', () => {
     expect(results(1)[0]).toContain('[key removed]')
   })
 })
+
+it('cycles through bypass and executes edits without asking', async () => {
+  let asked = false
+  const rt = await setup([{ calls: [{ name: 'write', input: { path: 'a.txt', content: 'ok' } }] }, { text: 'done' }],
+    { ask: async () => { asked = true; return { type: 'deny' } } })
+  expect([rt.cycleMode(), rt.cycleMode(), rt.cycleMode()]).toEqual(['accept-edits', 'plan', 'bypass'])
+  await go(rt, 'write')
+  expect(asked).toBe(false)
+  expect(readFileSync(path.join(dir, 'a.txt'), 'utf8')).toBe('ok')
+  expect(rt.cycleMode()).toBe('default')
+})

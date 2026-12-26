@@ -1,0 +1,16 @@
+{
+  "id": "claude-agent",
+  "name": "Claude Agent",
+  "region": "local",
+  "keyless": true,
+  "env": [],
+  "verifiedAt": "2026-12-26",
+  "variants": [{
+    "id": "local",
+    "label": { "zh": "本机登录", "en": "Local login" },
+    "protocol": "claude-agent",
+    "baseURL": "local://claude-agent"
+  }],
+  "docs": ["https://platform.claude.com/docs/en/agent-sdk/overview"],
+  "modelsDev": ["anthropic"]
+}

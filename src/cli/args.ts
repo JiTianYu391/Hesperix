@@ -90,7 +90,7 @@ export const helpText = (): string => {
   -m, --model <供应商/模型>    本次使用的模型
       --effort <档位>          思考强度；写 supercode 等于 --supercode
       --supercode             开启多 Agent 编排
-      --permission-mode <m>   plan | default | accept-edits
+      --permission-mode <m>   plan | default | accept-edits | bypass
       --allow <规则>           额外放行，如 --allow "Bash(npm test *)"，可重复
   -c, --continue              继续本项目最近一次会话
   -r, --resume [ID]           选择或指定要恢复的会话
@@ -116,7 +116,7 @@ Options
   -m, --model <provider/model>  model for this run
       --effort <level>        thinking effort; "supercode" is the same as --supercode
       --supercode             orchestrate several agents
-      --permission-mode <m>   plan | default | accept-edits
+      --permission-mode <m>   plan | default | accept-edits | bypass
       --allow <rule>          allow more, e.g. --allow "Bash(npm test *)"; repeatable
   -c, --continue              continue the latest session of this project
   -r, --resume [ID]           choose or name a session to resume

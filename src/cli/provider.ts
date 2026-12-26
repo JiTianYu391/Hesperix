@@ -4,7 +4,7 @@ import { loadConfig, loadCredentials, type ProviderEntry, saveCredential, update
 import { L, pick } from '../core/i18n.ts'
 import { errorAdvice } from '../providers/errors.ts'
 import { checkEndpoint, listModels, type ModelInfo } from '../providers/models.ts'
-import { availableEndpoints, detectLocal, envKey, loadPresets, resolveEndpoint } from '../providers/registry.ts'
+import { availableEndpoints, detectLocal, endpointAddress, envKey, loadPresets, resolveEndpoint } from '../providers/registry.ts'
 import { UsageError } from './args.ts'
 import { parseArgs } from 'node:util'
 
@@ -93,8 +93,9 @@ async function add(argv: string[]): Promise<number> {
   } else {
     const preset = presets.find(p => p.id === presetId)
     if (!preset) throw new UsageError(L(`没有这个厂商：${presetId}。可用：${presets.map(p => p.id).join('、')}、custom`, `Unknown vendor ${presetId}. Available: ${presets.map(p => p.id).join(', ')}, custom`))
-    const variant = v.variant ? preset.variants.find(x => x.id === v.variant) : tty && !v['key-stdin'] ? await choose(L('选择站点 / 套餐（key 不通用）', 'Choose a site or plan (keys are not interchangeable)'), preset.variants, x => `${pick(x.label)}  ${x.baseURL}`) : preset.variants[0]
+    const variant = v.variant ? preset.variants.find(x => x.id === v.variant) : tty && !v['key-stdin'] ? await choose(L('选择站点 / 套餐（key 不通用）', 'Choose a site or plan (keys are not interchangeable)'), preset.variants, x => `${pick(x.label)}  ${endpointAddress(x)}`) : preset.variants[0]
     if (!variant) throw new UsageError(L(`没有这个选项。可用：${preset.variants.map(x => x.id).join('、')}`, `Unknown variant. Available: ${preset.variants.map(x => x.id).join(', ')}`))
+    if (variant.protocol === 'claude-agent' && v['key-stdin']) throw new UsageError(L('请用 claude auth login 登录', 'Use claude auth login'))
     entry.preset = preset.id
     if (variant !== preset.variants[0]) entry.variant = variant.id
     const params: Record<string, string> = Object.fromEntries((v.param ?? []).map(s => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]))
@@ -152,7 +153,7 @@ export async function providerCommand(argv: string[]): Promise<number> {
   if (sub === 'list' || sub === undefined) {
     const eps = availableEndpoints(cfg)
     const creds = loadCredentials()
-    for (const e of eps) say(`${e.id.padEnd(16)} ${e.name.padEnd(24)} ${e.baseURL}  ${creds[e.id] ? L('已存 key', 'key stored') : e.keyless ? L('不需要 key', 'no key needed') : L('环境变量', 'from environment')}${cfg.model?.provider === e.id ? `  ← ${cfg.model.id}` : ''}`)
+    for (const e of eps) say(`${e.id.padEnd(16)} ${e.name.padEnd(24)} ${endpointAddress(e)}  ${e.protocol === 'claude-agent' ? '' : creds[e.id] ? L('已存 key', 'key stored') : e.keyless ? L('不需要 key', 'no key needed') : L('环境变量', 'from environment')}${cfg.model?.provider === e.id ? `  ← ${cfg.model.id}` : ''}`)
     for (const id of Object.keys(cfg.providers)) if (!eps.some(e => e.id === id)) say(`${id.padEnd(16)} ${L('没有可用的 key', 'no key available')}`)
     if (!eps.length) say(L('还没有配置供应商。运行 hesperix provider add', 'No providers configured. Run hesperix provider add'))
     return 0

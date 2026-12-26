@@ -53,7 +53,7 @@ interface Turn {
   req: SeenRequest
 }
 /** Plays every agent; `f` decides by role and task. */
-async function start(p: Plan, f: (t: Turn) => Reply | Promise<Reply | undefined> | undefined, o: { mode?: 'default' | 'accept-edits' | 'plan'; ask?: 'yes' | null; super?: boolean; config?: object } = {}): Promise<Runtime> {
+async function start(p: Plan, f: (t: Turn) => Reply | Promise<Reply | undefined> | undefined, o: { mode?: 'default' | 'accept-edits' | 'plan' | 'bypass'; ask?: 'yes' | null; super?: boolean; config?: object } = {}): Promise<Runtime> {
   fake = await startFake(async req => {
     const ms = req.body.messages as any[]
     const first = String(ms[1].content)
@@ -88,6 +88,12 @@ const clean = () => {
 }
 
 describe('orchestration', () => {
+  it('bypass needs no separate plan, merge or final check confirmation', async () => {
+    const rt = await start(plan([T('a')], { checks: ['grep -q new a.txt'] }), worker, { mode: 'bypass' })
+    await go(rt)
+    expect(asked).toEqual([])
+    expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('new a\n')
+  })
   it('explores, changes in parallel, reviews, merges and checks, without touching index or commits', async () => {
     put('dirty.txt', 'mine\n')
     git('add', 'dirty.txt')

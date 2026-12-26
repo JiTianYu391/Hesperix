@@ -198,6 +198,7 @@ export class Screen {
   }
 
   private handleMouse(e: MouseInput): void {
+    if (!this.term.mouse || e.shift) return
     const target = this.node.hit(e.x, e.y)
     if (e.action === 'wheel') {
       this.bubble(target, 'onWheel', e)
@@ -208,8 +209,14 @@ export class Screen {
       this.bubble(target, 'onMove', e)
       return
     }
+    if (e.button === 'right') {
+      if (e.action === 'down') this.selection.press(e, this.regions, 1)
+      else if (e.action === 'drag') this.selection.drag(e, this.regions)
+      else this.selection.release(this.regions)
+      return
+    }
+    if (e.button !== 'left') return
     if (e.action === 'down') {
-      if (e.button !== 'left') return
       const c = this.lastClick
       const t = this.clock()
       const same = t - c.t < 400 && c.x === e.x && c.y === e.y

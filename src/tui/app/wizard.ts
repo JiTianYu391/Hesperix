@@ -2,7 +2,7 @@ import { type ProviderEntry, saveCredential, updateConfig } from '../../core/con
 import { L, pick } from '../../core/i18n.ts'
 import { errorAdvice } from '../../providers/errors.ts'
 import { checkEndpoint, listModels, type ModelInfo, type ModelList } from '../../providers/models.ts'
-import { availableEndpoints, detectLocal, type Endpoint, envKey, findPreset, loadPresets, resolveEndpoint } from '../../providers/registry.ts'
+import { availableEndpoints, detectLocal, endpointAddress, type Endpoint, envKey, findPreset, loadPresets, resolveEndpoint } from '../../providers/registry.ts'
 import type { Preset } from '../../providers/schema.ts'
 import type { PickDialog, PickItem } from './dialogs.ts'
 import { ago, count } from './format.ts'
@@ -16,7 +16,7 @@ export async function addProvider(ui: UI): Promise<string | null> {
   const items = (running: Set<string>): PickItem<Preset | 'custom'>[] => [
     ...loadPresets().presets.map(p => {
       const e = envKey(p)
-      return { value: p, label: p.name, group: REGION[p.region](), search: p.id, detail: e ? L(`环境变量 ${e.name} 可用`, `${e.name} is set`) : p.region === 'local' ? (running.has(p.id) ? L('正在运行', 'running') : L('未检测到', 'not running')) : '' }
+      return { value: p, label: p.name, group: REGION[p.region](), search: p.id, detail: p.variants[0]?.protocol === 'claude-agent' ? endpointAddress(p.variants[0]) : e ? L(`环境变量 ${e.name} 可用`, `${e.name} is set`) : p.region === 'local' ? (running.has(p.id) ? L('正在运行', 'running') : L('未检测到', 'not running')) : '' }
     }),
     { value: 'custom' as const, label: L('自定义', 'Custom'), group: L('其他', 'Other'), detail: L('OpenAI 或 Anthropic 兼容地址', 'OpenAI- or Anthropic-compatible endpoint') },
   ]
@@ -37,7 +37,7 @@ async function addPreset(ui: UI, p: Preset): Promise<string | null> {
   const entry: ProviderEntry = { preset: p.id }
   let v = p.variants[0]!
   if (p.variants.length > 1) {
-    const i = await ui.pick({ title: p.name, note: p.keyNote ? pick(p.keyNote) : L('不同站点和套餐的 key 不通用', 'Keys are not interchangeable between sites and plans'), items: p.variants.map((x, n) => ({ value: n, label: pick(x.label), hint: x.baseURL })) })
+    const i = await ui.pick({ title: p.name, note: p.keyNote ? pick(p.keyNote) : L('不同站点和套餐的 key 不通用', 'Keys are not interchangeable between sites and plans'), items: p.variants.map((x, n) => ({ value: n, label: pick(x.label), hint: endpointAddress(x) })) })
     if (i === null) return null
     v = p.variants[i]!
     if (i) entry.variant = v.id
@@ -77,13 +77,14 @@ async function askKey(ui: UI, id: string, entry: ProviderEntry, keyUrl: string |
 /** Tries the key before saving anything, and explains what went wrong. */
 async function check(ui: UI, id: string, entry: ProviderEntry, key: string | undefined, keyUrl: string | undefined): Promise<string | null> {
   ui.say(L('正在验证…', 'Checking…'), 20_000)
-  const r = await checkEndpoint(resolveEndpoint(id, entry, key), ui.rt.config)
+  const endpoint = resolveEndpoint(id, entry, key)
+  const r = await checkEndpoint(endpoint, ui.rt.config)
   ui.toast = null
   if (!r.ok) {
     const a = errorAdvice(r.error!, keyUrl)
     const next = await ui.pick({
       title: `✗ ${a.title}`, note: `${r.error!.message.slice(0, 200)}\n${a.hint}`,
-      items: [{ value: 'key', label: L('重新输入 key', 'Enter the key again') }, { value: 'again', label: L('重试', 'Try again') }, { value: 'save', label: L('仍然保存', 'Save anyway') }, { value: 'no', label: L('取消', 'Cancel') }],
+      items: [...(endpoint.protocol === 'claude-agent' ? [] : [{ value: 'key', label: L('重新输入 key', 'Enter the key again') }]), { value: 'again', label: L('重试', 'Try again') }, { value: 'save', label: L('仍然保存', 'Save anyway') }, { value: 'no', label: L('取消', 'Cancel') }],
     })
     if (next === 'key') return askKey(ui, id, entry, keyUrl)
     if (next === 'again') return check(ui, id, entry, key, keyUrl)
@@ -182,7 +183,7 @@ export async function manageProviders(ui: UI): Promise<void> {
       title: L('供应商', 'Providers'),
       items: [...ids.map(id => {
         const e = eps.find(x => x.id === id)
-        return { value: id, label: e?.name ?? findPreset(cfg.providers[id]?.preset ?? '')?.name ?? id, detail: e ? e.baseURL : L('没有可用的 key', 'no key available'), ...(cfg.model?.provider === id ? { right: L('使用中', 'in use') } : {}) }
+        return { value: id, label: e?.name ?? findPreset(cfg.providers[id]?.preset ?? '')?.name ?? id, detail: e ? endpointAddress(e) : L('没有可用的 key', 'no key available'), ...(cfg.model?.provider === id ? { right: L('使用中', 'in use') } : {}) }
       }), { value: '+', label: L('添加供应商…', 'Add a provider…') }],
     })
     if (v === null) return
@@ -191,7 +192,7 @@ export async function manageProviders(ui: UI): Promise<void> {
       if (id && (await chooseModel(ui, id))) return
       continue
     }
-    const act = await ui.pick({ title: v, items: [{ value: 'model', label: L('选择模型', 'Choose a model') }, { value: 'key', label: L('更换 key', 'Replace the key') }, { value: 'test', label: L('测试连接', 'Test the connection') }, { value: 'remove', label: L('删除', 'Remove') }] })
+    const act = await ui.pick({ title: v, items: [{ value: 'model', label: L('选择模型', 'Choose a model') }, ...(eps.find(e => e.id === v)?.protocol === 'claude-agent' ? [] : [{ value: 'key', label: L('更换 key', 'Replace the key') }]), { value: 'test', label: L('测试连接', 'Test the connection') }, { value: 'remove', label: L('删除', 'Remove') }] })
     if (act === 'model' && (await chooseModel(ui, v))) return
     if (act === 'key') await askKey(ui, v, cfg.providers[v] ?? { preset: v }, eps.find(e => e.id === v)?.keyUrl)
     if (act === 'test') await check(ui, v, cfg.providers[v] ?? { preset: v }, undefined, undefined)

@@ -28,6 +28,7 @@ export class Selection {
   private id: string | null = null
   private anchor: Point = { row: 0, col: 0 }
   private head: Point = { row: 0, col: 0 }
+  private right?: MouseInput
   private live = false
   private moved = false
   private onChange: () => void
@@ -50,6 +51,7 @@ export class Selection {
   }
 
   clear(): void {
+    this.right = undefined
     if (this.id === null) return
     this.id = null
     this.moved = this.live = false
@@ -57,6 +59,11 @@ export class Selection {
   }
 
   press(e: MouseInput, regions: SelectableRegion[], clicks: number): void {
+    // Defer right clicks so dragging can start at the exact cell, even over an existing selection.
+    if (e.button === 'right') {
+      this.right = e
+      return
+    }
     const r = regions.findLast(r => e.x >= r.rect.x && e.y >= r.rect.y && e.x < r.rect.x + r.rect.w && e.y < r.rect.y + r.rect.h)
     this.clear()
     if (!r) return
@@ -87,6 +94,7 @@ export class Selection {
   }
 
   drag(e: MouseInput, regions: SelectableRegion[]): void {
+    if (this.right) this.press({ ...this.right, button: 'left' }, regions, 1)
     const r = regions.find(r => r.id === this.id)
     if (!r || !this.live) return
     // Dragging past an edge scrolls the region and extends the selection.
@@ -94,7 +102,7 @@ export class Selection {
     else if (e.y >= r.rect.y + r.rect.h) r.scrollBy?.(1)
     const y = Math.min(r.rect.y + r.rect.h - 1, Math.max(r.rect.y, e.y))
     const row = y - r.rect.y + r.scroll
-    const col = Math.min(r.rect.w, Math.max(0, e.x - r.rect.x + (e.x - r.rect.x >= this.anchor.col ? 1 : 0)))
+    const col = Math.min(r.rect.w, Math.max(0, e.x - r.rect.x + (row > this.anchor.row || (row === this.anchor.row && e.x - r.rect.x >= this.anchor.col) ? 1 : 0)))
     this.head = { row, col }
     this.moved = true
     this.onChange()
@@ -102,6 +110,16 @@ export class Selection {
 
   /** Ends the gesture; returns true when text was selected. */
   release(regions: SelectableRegion[]): boolean {
+    if (this.right) {
+      const down = this.right
+      this.right = undefined
+      const selected = this.text(regions)
+      if (selected) {
+        this.onSelect(selected)
+        return true
+      }
+      this.press({ ...down, button: 'left' }, regions, 2)
+    }
     if (!this.live) return false
     this.live = false
     if (!this.moved) {

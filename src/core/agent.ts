@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { env } from '../brand.ts'
 import type { AskPermission, Decision, PermissionEngine, PermissionMode } from '../permission/engine.ts'
 import { suggestRule } from '../permission/engine.ts'
@@ -90,6 +91,7 @@ class Interrupted extends Error {
 
 export class Agent {
   readonly o: AgentOptions
+  private readonly conversationId = randomUUID()
   messages: Message[] = []
   /** Tokens spent in this conversation. */
   total: Usage = zero()
@@ -157,6 +159,8 @@ export class Agent {
   async run(input: UserMessage, signal: AbortSignal): Promise<TurnResult> {
     if (this.running) throw new Error('The agent is already working')
     this.running = true
+    const turn = new AbortController()
+    signal = AbortSignal.any([signal, turn.signal])
     const t0 = Date.now()
     let usage = zero()
     let steps = 0
@@ -278,6 +282,7 @@ export class Agent {
         return finish('done')
       }
     } finally {
+      turn.abort()
       this.running = false
     }
   }
@@ -304,7 +309,7 @@ export class Agent {
       try {
         if (messages.length === 1 && this.o.gatePrefix) started = await this.o.gatePrefix.enter(`${t.endpoint.id}/${t.model.id}/${t.effort ?? ''}/${this.prefix}`, minutes, signal)
         if (!quiet) this.o.emit({ type: 'request', ...(t.effort ? { effort: t.effort } : {}) })
-        const req: ChatRequest = { endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools, effort: t.effort, signal: AbortSignal.any([signal, idle.signal]), ...(this.o.cacheKey ? { cacheKey: this.o.cacheKey() } : {}) }
+        const req: ChatRequest = { conversationId: this.conversationId, cwd: this.o.cwd, endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools, effort: t.effort, signal: AbortSignal.any([signal, idle.signal]), ...(this.o.cacheKey ? { cacheKey: this.o.cacheKey() } : {}) }
         const names = new Map<string, { name: string; chars: number }>()
         for await (const ev of client.stream(req)) {
           clearTimeout(timer)
@@ -525,7 +530,7 @@ export class Agent {
     const access: Access = tool.access(input, where)
     let d: Decision = permissions.check(access, { ...(this.o.mode ? { mode: this.o.mode } : {}), extraAllow: this.o.extraAllow?.() ?? [] })
     if (d.type === 'ask' && !d.firm && hookSays === 'allow') d = { type: 'allow' }
-    else if (d.type === 'allow' && hookSays === 'ask') d = { type: 'ask', firm: true }
+    else if (d.type === 'allow' && hookSays === 'ask' && (this.o.mode ?? permissions.mode) !== 'bypass') d = { type: 'ask', firm: true }
     if (d.type === 'deny') return { out: { text: `Not permitted: ${d.reason}`, isError: true } }
     if (d.type === 'ask') {
       // Computed first, so nobody is asked about a change that cannot be made.

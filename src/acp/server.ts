@@ -20,6 +20,7 @@ const KINDS: Record<string, ToolKind> = {
 }
 const MODE_TEXT = (): Record<PermissionMode, [string, string]> => ({
   default: [L('默认', 'Default'), L('修改文件和执行命令前先询问', 'Asks before files are changed or commands run')],
+  bypass: [L('跳过确认', 'Bypass'), L('工具无需确认即可执行', 'Run tools without confirmation')],
   'accept-edits': [L('自动接受修改', 'Accept edits'), L('项目内的文件修改不询问，命令仍然询问', 'Changes files of the project without asking; still asks for commands')],
   plan: [L('计划', 'Plan'), L('只读，先给出计划', 'Read-only; makes a plan first')],
 })

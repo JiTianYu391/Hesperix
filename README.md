@@ -4,7 +4,7 @@ Open-source terminal coding agent. Bring your own model; reuse the Agent Skills,
 
 [简体中文](README.zh-CN.md) · [Compatibility](COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 
-> Early 0.1.0. Apart from web search and web fetch, everything has so far been tested against simulated servers only, not end to end with real model APIs. Please report what breaks.
+> Early release 0.1.1. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
 
 - **Your model.** DeepSeek, Kimi, GLM, Qwen, MiniMax, Volcengine Ark, SiliconFlow, Anthropic, OpenAI, Gemini, xAI, Mistral, OpenRouter, local Ollama and LM Studio, and any endpoint that speaks the OpenAI or Anthropic protocol. Model lists come live from the vendor.
 - **Your setup.** Reads `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, hooks, sub-agents and plugins as they are, and never writes to them.
@@ -31,6 +31,8 @@ To try it without installing: `npx hesperix`.
 
 The first start helps you choose a vendor and enter a key. An environment variable such as `DEEPSEEK_API_KEY` or `hesperix provider add` works as well. Keys are kept in `~/.hesperix/credentials.json`, readable by you only, and never written to logs or sessions.
 
+For Claude Agent, run `claude auth login` locally, then `hesperix provider add claude-agent`. Check the connection with `hesperix provider test claude-agent`. The Claude CLI manages login. Hesperix handles tool calls, permissions, hooks and history.
+
 ## Use
 
 ```sh
@@ -50,7 +52,7 @@ git diff | hesperix -p "review these changes" -o json
 
 Common commands: `/model`, `/effort`, `/usage`, `/tasks` (sub-agents), `/mcp`, `/skills`, `/hooks`, `/resume`, `/compact`, `/doctor` (check the configuration), `/config`. `/help` lists them all.
 
-Hold `Shift` (`Option` in iTerm2) for the terminal's own selection. `--no-mouse` leaves the mouse alone.
+Drag with either mouse button to copy. Right-click to copy the selection or the word under the pointer. Hold `Shift` (`Option` in iTerm2) for the terminal's own selection. `--no-mouse` leaves the mouse alone.
 
 ### Permissions
 
@@ -59,8 +61,11 @@ Hold `Shift` (`Option` in iTerm2) for the terminal's own selection. `--no-mouse`
 | `default` | asks | asks, except for read-only commands |
 | `accept-edits` | inside the project without asking | asks |
 | `plan` | not allowed | read-only commands only |
+| `bypass` | inside the project without asking | runs without asking |
 
-No mode can write outside the project. Rules allow or forbid more: `--allow "Bash(npm test *)"`, or in `~/.hesperix/config.json`:
+The red **! bypass** badge means tool confirmations and permission rules (including deny rules) are skipped. File tools still enforce workspace boundaries. Shell commands are not sandboxed. Project trust and hook vetoes remain in effect.
+
+In other modes, configure rules with `--allow "Bash(npm test *)"`, or in `~/.hesperix/config.json`:
 
 ```json
 { "permissions": { "allow": ["Bash(npm run *)"], "deny": ["Read(.env*)"] } }

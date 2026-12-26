@@ -7,8 +7,8 @@ import { expandPath, insideWorkspace, isProtected } from './paths.ts'
 import { type Access, commandCovered, parseRule, type Rule, type RuleKind, ruleMatches } from './rules.ts'
 import { isReadOnlyCommand, pathWords, splitShell, unwrap, words } from './shell.ts'
 
-export type PermissionMode = 'plan' | 'default' | 'accept-edits'
-export const MODES: PermissionMode[] = ['default', 'accept-edits', 'plan']
+export type PermissionMode = 'plan' | 'default' | 'accept-edits' | 'bypass'
+export const MODES: PermissionMode[] = ['default', 'accept-edits', 'plan', 'bypass']
 
 export interface PermissionRequest {
   /** The tool call this is about. */
@@ -88,7 +88,7 @@ export class PermissionEngine {
     return new PermissionEngine({ root, cwd, parent: this })
   }
   get mode(): PermissionMode {
-    return this.parent ? (this.parent.mode === 'plan' ? 'plan' : 'accept-edits') : this.own
+    return this.parent ? (this.parent.mode === 'plan' || this.parent.mode === 'bypass' ? this.parent.mode : 'accept-edits') : this.own
   }
   set mode(m: PermissionMode) {
     this.own = m
@@ -148,6 +148,7 @@ export class PermissionEngine {
     }
     const secret = a.kind === 'read' ? a.paths : a.kind === 'command' ? pathWords(a.command).map(p => expandPath(p, this.cwd)) : []
     if (secret.some(p => insideWorkspace(userDir('credentials.json'), p))) return { type: 'deny', reason: L('不能读取保存 key 的文件', 'The file that stores keys cannot be read') }
+    if (mode === 'bypass') return { type: 'allow' }
     const denied = match('deny')[0] ?? this.commandTouches('deny', a)
     if (denied) return { type: 'deny', reason: L(`被规则禁止：${denied.text}（${denied.source}）`, `Blocked by rule ${denied.text} (${denied.source})`) }
     const readOnly = a.kind === 'command' && (a.readOnly ?? isReadOnlyCommand(a.command, this.readable))

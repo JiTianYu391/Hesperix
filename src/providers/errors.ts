@@ -73,6 +73,8 @@ function messageOf(o: unknown): string {
 }
 
 export function errorAdvice(e: ProviderError, keyUrl?: string): { title: string; hint: string } {
+  if (/Claude Agent|Claude CLI|claude-agent-sdk/.test(e.message) && (e.kind === 'auth' || e.kind === 'address'))
+    return { title: L('Claude Agent 不可用', 'Claude Agent unavailable'), hint: L('检查本机 Claude CLI 安装并运行 claude auth login', 'Check the local Claude CLI installation and run claude auth login') }
   const at = keyUrl ? ` ${keyUrl}` : ''
   switch (e.kind) {
     case 'auth':

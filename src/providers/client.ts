@@ -3,6 +3,8 @@ import type { ModelInfo } from './models.ts'
 import type { Endpoint } from './registry.ts'
 
 export interface ChatRequest {
+  conversationId?: string
+  cwd?: string
   endpoint: Endpoint
   model: ModelInfo
   system: string
@@ -32,6 +34,7 @@ export interface ChatClient {
 export const endpointKey = (e: Endpoint): string => `${e.protocol}:${e.baseURL}`
 
 export async function clientFor(e: Endpoint): Promise<ChatClient> {
+  if (e.protocol === 'claude-agent') return (await import('./claude-agent.ts')).claudeAgentClient
   if (e.protocol === 'anthropic') return (await import('./anthropic.ts')).anthropicClient
   return (await import('./openai.ts')).openaiClient
 }
