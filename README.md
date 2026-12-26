@@ -14,7 +14,7 @@ Open-source terminal coding agent. Bring your own model; reuse the Agent Skills,
 
 ## Install
 
-Needs Node.js 22 or newer.
+Needs Node.js 22 or newer. On Windows, [Git for Windows](https://git-scm.com/) is recommended: commands run in its bash. Without it they run in PowerShell and every one of them needs your approval.
 
 ```sh
 npm install -g hesperix     # or: pnpm add -g hesperix
@@ -113,5 +113,14 @@ No telemetry. It connects to the model vendors you configure; to models.dev for 
 - There is no sandbox: approved commands run with your rights.
 - Costs are estimates from public prices. Your bill is what counts.
 - Parallel changes in supercode need a git repository and git 2.38 or newer; otherwise tasks run one after the other.
+
+## Runtime dependencies
+
+| Package | Why |
+| --- | --- |
+| `@vscode/ripgrep` | brings the `rg` program that `grep` and `glob` search with, so you need not install it |
+| `@napi-rs/keyring` (optional) | keeps MCP login tokens in the system keychain; without it they go to a file only you can read |
+
+All other libraries (React, Yoga, the vendors' SDKs and so on) are bundled into `dist`.
 
 [MIT](LICENSE) · third-party licenses in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)

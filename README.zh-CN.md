@@ -14,7 +14,7 @@
 
 ## 安装
 
-需要 Node.js 22 或更高版本。
+需要 Node.js 22 或更高版本。Windows 上建议装 [Git for Windows](https://git-scm.com/)：命令用它自带的 bash 运行；没有它就用 PowerShell，此时每条命令都会询问。
 
 ```sh
 npm install -g hesperix     # 或 pnpm add -g hesperix
@@ -113,5 +113,14 @@ hesperix plugin install owner/repo    # 固定到 commit，安装前列出全部
 - 没有沙箱：批准的命令以你的权限运行。
 - 花费是按公开价格估算的，以厂商账单为准。
 - supercode 的并行修改需要 git 仓库和 git 2.38 以上，否则改为逐个执行。
+
+## 运行时依赖
+
+| 包 | 用途 |
+| --- | --- |
+| `@vscode/ripgrep` | 提供 `rg` 程序，`grep` 和 `glob` 用它搜索，不需要你另外安装 |
+| `@napi-rs/keyring`（可选） | 把 MCP 登录令牌存进系统钥匙串；装不上就存到仅本人可读的文件 |
+
+其余库（React、Yoga、官方模型 SDK 等）已打包进 `dist`。
 
 [MIT](LICENSE) · 第三方许可证见 [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)
