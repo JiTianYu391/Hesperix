@@ -16,7 +16,8 @@ const fail = m => {
   process.exit(1)
 }
 
-const [info] = JSON.parse(npm(['pack', '--json', '--pack-destination', dir], root))
+// An array up to npm 11, an object keyed by package name from npm 12 on.
+const [info] = Object.values(JSON.parse(npm(['pack', '--json', '--pack-destination', dir], root)))
 const files = info.files.map(f => f.path)
 console.log(`${info.filename}: ${files.length} files, ${(info.size / 1e6).toFixed(2)} MB packed, ${(info.unpackedSize / 1e6).toFixed(2)} MB unpacked`)
 for (const f of ['bin/hesperix.js', 'dist/main.js', 'LICENSE', 'README.md', 'README.zh-CN.md', 'THIRD_PARTY_LICENSES.txt']) if (!files.includes(f)) fail(`${f} is missing from the package`)
