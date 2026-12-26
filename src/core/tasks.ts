@@ -54,6 +54,16 @@ export class TaskRegistry {
     Object.assign(t.info, change)
     this.changed()
   }
+  /** Marks an agent as working, for the first time or again. */
+  start(id: string): void {
+    const t = this.items.get(id)
+    if (!t) return
+    delete t.info.endedAt
+    this.update(id, { status: 'running', startedAt: t.info.startedAt ?? Date.now() })
+  }
+  spent(run: string): number {
+    return this.list.reduce((n, t) => (t.run === run ? n + t.usage.input + t.usage.output : n), 0)
+  }
   signal(id: string): AbortSignal {
     return this.items.get(id)!.abort.signal
   }

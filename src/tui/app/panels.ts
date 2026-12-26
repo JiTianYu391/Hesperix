@@ -2,10 +2,12 @@ import { askItem, askTrust } from './trust.ts'
 import { mcpStatus } from '../../compat/doctor.ts'
 import { updateConfig } from '../../core/config.ts'
 import { L } from '../../core/i18n.ts'
+import type { TaskInfo } from '../../core/tasks.ts'
 import type { Hook } from '../../hooks/index.ts'
 import type { Server } from '../../mcp/manager.ts'
 import { displayPath } from '../../permission/paths.ts'
 import type { PickItem } from './dialogs.ts'
+import { count, duration } from './format.ts'
 import type { UI } from './ui.ts'
 
 const flip = (list: string[] | undefined, v: string): string[] => (list?.includes(v) ? list.filter(x => x !== v) : [...(list ?? []), v])
@@ -152,4 +154,76 @@ async function login(ui: UI, name: string): Promise<void> {
     const d = ui.dialog
     if (asked && d?.kind === 'prompt') d.cancel()
   }
+}
+
+const PHASES = (): Record<string, string> => ({ explore: L('探索', 'Explore'), work: L('执行', 'Work'), review: L('验证', 'Review') })
+const MARKS: Record<TaskInfo['status'], string> = { queued: '○', running: '●', paused: '‖', done: '✓', failed: '✗', stopped: '■' }
+const STATES = (): Record<TaskInfo['status'], string> => ({ queued: L('排队', 'queued'), running: L('运行中', 'running'), paused: L('已暂停', 'paused'), done: L('完成', 'done'), failed: L('失败', 'failed'), stopped: L('已停止', 'stopped') })
+const spent = (t: TaskInfo): string => `${t.startedAt ? `${duration((t.endedAt ?? Date.now()) - t.startedAt)} · ` : ''}${count(t.usage.input + t.usage.output)} tokens`
+const order = ['explore', 'work', 'review']
+
+/** Every sub-agent, newest run first, grouped by phase. */
+function taskRows(all: TaskInfo[]): PickItem<string>[] {
+  const runs = [...new Set(all.map(t => t.run ?? ''))].reverse()
+  return runs.flatMap(r => {
+    const mine = all.filter(t => (t.run ?? '') === r)
+    return [...new Set(mine.map(t => t.phase ?? ''))]
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+      .flatMap(p => {
+        const part = mine.filter(t => (t.phase ?? '') === p)
+        const over = part.filter(t => t.endedAt).length
+        const group = r ? `${L('编排', 'Run')} ${r.slice(3)} · ${PHASES()[p] ?? p} ${over}/${part.length}` : L('单独的子 Agent', 'Single sub-agents')
+        return part.map(t => ({ value: t.id, group, label: `${MARKS[t.status]} ${t.name}`, detail: t.endedAt ? (t.result ?? '').split('\n')[0]! : (t.activity ?? ''), right: `${STATES()[t.status]} · ${spent(t)}`, search: t.name }))
+      })
+  })
+}
+
+export async function tasksPanel(ui: UI): Promise<void> {
+  const { tasks } = ui.rt
+  if (!tasks.list.length) return ui.say(L('还没有子 Agent', 'No sub-agents yet'))
+  const items = () => taskRows(tasks.list)
+  const toggle = (t: TaskInfo | undefined) => t && (t.status === 'paused' ? tasks.resume(t.id) : tasks.pause(t.id))
+  // Times go on while nothing else happens.
+  const clock = setInterval(() => {
+    if (tasks.active) ui.refreshLists()
+  }, 1000)
+  try {
+    for (let at = 0; ; ) {
+      const id = await ui.pick<string>({
+        title: L('子 Agent', 'Sub-agents'), items: items(), live: items, initial: at,
+        keys: [
+          { key: 'p', label: L('p 暂停/继续', 'p pause/resume'), run: i => toggle(tasks.list.find(t => t.id === i?.value)) },
+          { key: 'x', label: L('x 停止', 'x stop'), run: i => i && tasks.stop(i.value) },
+          { key: 'X', label: L('X 全部停止', 'X stop all'), run: () => tasks.list.forEach(t => tasks.stop(t.id)) },
+        ],
+      })
+      if (!id) return
+      at = Math.max(0, items().findIndex(i => i.value === id))
+      await taskDetails(ui, id)
+    }
+  } finally {
+    clearInterval(clock)
+  }
+}
+
+async function taskDetails(ui: UI, id: string): Promise<void> {
+  const { tasks } = ui.rt
+  const get = () => tasks.list.find(t => t.id === id)
+  type Act = 'pause' | 'stop' | 'print' | 'log'
+  const items = (): PickItem<Act>[] => {
+    const t = get()
+    if (!t) return []
+    return [
+      ...(t.status === 'running' || t.status === 'paused' ? [{ value: 'pause' as const, label: t.status === 'paused' ? L('继续', 'Resume') : L('暂停', 'Pause') }] : []),
+      ...(t.endedAt ? [] : [{ value: 'stop' as const, label: L('停止', 'Stop') }]),
+      { value: 'print', label: L('在对话里显示任务、过程和结果', 'Show task, steps and result in the conversation') },
+      ...t.log.slice(-8).map(l => ({ value: 'log' as const, label: `  ${l}`, disabled: true })),
+    ]
+  }
+  const t = get()
+  if (!t) return
+  const act = await ui.pick<Act>({ title: `${t.name}`, note: `${STATES()[t.status]} · ${spent(t)} · ${L(`${t.steps} 步`, `${t.steps} steps`)}`, items: items(), live: items })
+  if (act === 'pause') get()?.status === 'paused' ? tasks.resume(id) : tasks.pause(id)
+  else if (act === 'stop') tasks.stop(id)
+  else if (act === 'print') ui.print(`## ${t.name}\n${t.log.map(l => `- \`${l.replace(/`/g, "'")}\``).join('\n')}\n\n### ${L('结果', 'Result')}\n${t.result || L('还没有', 'none yet')}\n\n### ${L('任务', 'Task')}\n${t.prompt}`)
 }

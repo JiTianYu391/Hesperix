@@ -1,4 +1,4 @@
-import { type AskPermission, MODES, PermissionEngine, type PermissionMode } from '../permission/engine.ts'
+import { type AskPermission, MODES, PermissionEngine, type PermissionMode, suggestRule } from '../permission/engine.ts'
 import { lowerTo, supercodeEffort } from '../providers/effort.ts'
 import type { ProviderError } from '../providers/errors.ts'
 import { listModels, type ModelInfo, type ModelList } from '../providers/models.ts'
@@ -20,13 +20,17 @@ import type { ServerConfig } from '../mcp/config.ts'
 import type { McpManager } from '../mcp/manager.ts'
 import { parseRule, type Rule } from '../permission/rules.ts'
 import type { Skill } from '../skills/index.ts'
+import { SUPERCODE_OFF, SUPERCODE_ON, TEAM_PROMPT } from '../supercode/prompts.ts'
+import type { Job, Run, Worker } from '../supercode/run.ts'
+import { orchestrateTool, verdictTool } from '../supercode/tool.ts'
+import path from 'node:path'
 import { findShell, plain, run } from '../tools/process.ts'
 import { clip } from '../tools/tool.ts'
 import { mentionsOf, withMentions } from './mentions.ts'
 import { L } from './i18n.ts'
-import { EXPLORE_PROMPT, environment, GENERAL_PROMPT, mcpNote, MODE_NOTES, systemPrompt } from './prompt.ts'
+import { EXPLORE_PROMPT, environment, platformNote, projectInstructions, GENERAL_PROMPT, mcpNote, MODE_NOTES, systemPrompt } from './prompt.ts'
 import { listSessions, loadSession, type LoadedSession, SessionStore } from './session.ts'
-import { runSubAgent, type SubAgentHost } from './subagent.ts'
+import { runSubAgent, startSubAgent, type SubAgentHost } from './subagent.ts'
 import { Semaphore, TaskRegistry } from './tasks.ts'
 import type { UserMessage } from './types.ts'
 import { findWorkspace, type Workspace } from './workspace.ts'
@@ -65,6 +69,9 @@ export interface CustomCommand {
 }
 
 const MCP_WAIT_MS = 8000
+const WRITERS = new Set(['write', 'edit', 'multi_edit', 'delete'])
+/** Tools that belong to the main conversation. Sub-agents do not start further agents. */
+const MAIN_ONLY = new Set(['task', 'orchestrate', 'todo', 'skill'])
 
 export class ModelGone extends Error {
   readonly ref: ModelRef
@@ -94,7 +101,11 @@ export class Runtime {
   private once = false
   agent!: Agent
   store!: SessionStore
-  private readonly slots = new Semaphore(6)
+  private readonly slots: Semaphore
+  private readonly orchestrate: Tool
+  private readonly runs = new Set<Run>()
+  /** What the model was last told about the mode. */
+  private lastSuper: 'on' | 'once' | 'off' = 'off'
   private lastMode: PermissionMode
   private readonly search: Tool
   private readonly task: Tool
@@ -119,6 +130,7 @@ export class Runtime {
     this.o = o
     this.config = loadConfig()
     this.ws = findWorkspace(o.cwd)
+    this.slots = new Semaphore(this.teamLimits().concurrency)
     this.permissions = new PermissionEngine({ root: this.ws.root, cwd: this.ws.cwd, mode: o.mode ?? 'default' })
     this.permissions.addRules(this.config.permissions ?? {}, L('用户配置', 'user settings'), this.ws.root)
     this.permissions.addRules({ allow: o.allow ?? [] }, '--allow', this.ws.root)
@@ -136,6 +148,10 @@ export class Runtime {
       types: () => this.agentTypes(),
       emit: (id, name, event) => o.emit({ type: 'agent', id, name, event }),
       spawn: (type, name, prompt, signal, onEvent) => this.spawn(type, name, prompt, signal, onEvent),
+    })
+    this.orchestrate = this.makeOrchestrate()
+    this.tasks.subscribe(() => {
+      for (const r of this.runs) r.spentMore()
     })
     this.newSession(undefined, 'startup')
   }
@@ -406,7 +422,7 @@ export class Runtime {
   private assemble(): Tool[] {
     const mcp = this.allMcp()
     return [
-      ...coreTools, ...(this.config.search?.provider === 'off' ? [] : [this.search]), this.task, ...this.skillTool(this.skillRulesView),
+      ...coreTools, ...(this.config.search?.provider === 'off' ? [] : [this.search]), this.task, this.orchestrate, ...this.skillTool(this.skillRulesView),
       ...(this.mcp && this.parts ? [...this.parts.mcp.lookupTools(() => this.allMcp()), ...(this.parts.mcp.fitsDirectly(mcp) ? mcp : [])] : []),
     ]
   }
@@ -440,7 +456,7 @@ export class Runtime {
         { ...this.subAgentHost(), extraAllow: () => rules },
         {
           name, prompt, signal, onEvent,
-          system: `${explore ? EXPLORE_PROMPT : GENERAL_PROMPT}${def ? `\n\n# Your role\n${def.prompt}${this.preload(def)}` : ''}\n\n${environment(this.ws)}`,
+          system: `${explore ? EXPLORE_PROMPT : GENERAL_PROMPT}${def ? `\n\n# Your role\n${def.prompt}${this.preload(def)}` : ''}\n\n${environment(this.ws)}${explore ? '' : projectInstructions(this.instructions())}`,
           tools: explore ? [...this.readOnlyTools().filter(t => t.name !== 'skill'), ...this.skillTool(rules)] : this.toolsOf(def, rules),
           ...(explore || def?.plan ? { mode: 'plan' as const } : {}),
           ...(def?.maxTurns ? { maxSteps: def.maxTurns } : {}),
@@ -453,7 +469,7 @@ export class Runtime {
   /** Tools of a sub-agent: never the ones that start further agents or belong to the main conversation. */
   private toolsOf(def: AgentDef | undefined, rules: Rule[]): Tool[] {
     const names = this.parts && this.toolNames
-    const own = this.tools().filter(t => t !== this.task && t.name !== 'todo' && t.name !== 'skill')
+    const own = this.tools().filter(t => !MAIN_ONLY.has(t.name))
     // A restricted agent gets MCP tools by name, not the general way to reach all of them.
     const limited = !!def && (!!def.tools || def.disallowed.length > 0)
     const base = limited ? [...own.filter(t => t.name !== 'mcp_search' && t.name !== 'mcp_call'), ...this.allMcp().filter(t => !own.some(x => x.name === t.name))] : own
@@ -484,9 +500,126 @@ export class Runtime {
     return { endpoint: endpoint ?? base.endpoint, model, effort }
   }
 
+  // --- Orchestration ------------------------------------------------------
+
+  teamLimits(): { concurrency: number; maxAgents: number; tokenBudget?: number } {
+    const c = this.config.supercode ?? {}
+    const n = (v: number | undefined, d: number) => (v && v > 0 ? Math.floor(v) : d)
+    return { concurrency: n(c.concurrency, 6), maxAgents: n(c.maxAgents, 40), ...(c.tokenBudget && c.tokenBudget > 0 ? { tokenBudget: c.tokenBudget } : {}) }
+  }
+  private makeOrchestrate(): Tool {
+    const { root, cwd, isGit } = this.ws
+    const approved = new Set<string>()
+    const rt = this
+    return orchestrateTool({
+      root, isGit, sub: path.relative(root, cwd),
+      get limits() {
+        return rt.teamLimits()
+      },
+      mode: () => this.permissions.mode,
+      agents: () => [...(this.eco?.agents.keys() ?? [])],
+      speciality: n => this.eco?.agents.get(n)?.prompt,
+      spent: run => this.tasks.spent(run),
+      spawn: j => this.teamAgent(j),
+      onRun: r => {
+        approved.clear()
+        this.runs.add(r)
+        return () => void this.runs.delete(r)
+      },
+      unavailable: p => {
+        if (!this.orchestrating) return 'orchestrate is only available while the user has supercode switched on. Do the work yourself.'
+        const files = p.tasks.flatMap(t => (t.kind === 'change' ? (t.files ?? []) : []))
+        if (!files.length) return undefined
+        if (this.permissions.mode === 'plan') return 'Plan mode does not allow changes. Present the task graph to the user instead, or orchestrate explore tasks only.'
+        const d = this.permissions.check({ kind: 'write', paths: files.map(f => path.resolve(root, f)) })
+        if (d.type === 'deny') return `Not permitted: ${d.reason}`
+        return d.type === 'ask' && !this.o.ask ? 'Not permitted: file changes need confirmation, and nobody can be asked in this run. It has to be started with --permission-mode accept-edits or an --allow rule for edits.' : undefined
+      },
+      approve: async (text, signal) => {
+        if (!this.o.ask) {
+          // Without an interface, passing --supercode is the consent; the plan is still shown.
+          this.o.emit({ type: 'notice', level: 'info', text })
+          return { ok: true }
+        }
+        const a = await this.o.ask({ tool: 'orchestrate', title: L('执行这份多 Agent 计划', 'Run this plan with several agents'), access: { kind: 'agent', name: 'orchestrate' }, detail: text }, signal)
+        return a.type === 'deny' ? { ok: false, ...(a.reason ? { reason: a.reason } : {}) } : { ok: true }
+      },
+      allowMerge: async (title, files, diffs, signal) => {
+        const access = { kind: 'write' as const, paths: files.map(f => path.join(root, f)) }
+        const d = this.permissions.check(access)
+        if (d.type === 'deny') return { ok: false, reason: d.reason }
+        if (d.type === 'allow') return { ok: true }
+        if (!this.o.ask) return { ok: false, reason: 'it needs confirmation, and nobody can be asked in this run' }
+        const always = d.firm ? undefined : suggestRule(access)
+        const a = await this.o.ask({ tool: 'merge', title: L(`合并：${title}`, `Merge: ${title}`), access, diffs: await diffs(), ...(d.reason ? { reason: d.reason } : {}), ...(always ? { always } : {}) }, signal)
+        if (a.type === 'deny') return { ok: false, reason: a.reason ? `the user declined and says: ${a.reason}` : 'the user declined' }
+        if (a.type === 'always' && always) this.permissions.remember(always.rule)
+        return { ok: true }
+      },
+      command: async (command, dir, signal) => {
+        const access = { kind: 'command' as const, command }
+        const d = this.permissions.check(access)
+        let ok = d.type === 'allow' || (d.type === 'ask' && approved.has(command))
+        if (!ok && d.type === 'ask' && this.o.ask) {
+          const always = d.firm ? undefined : suggestRule(access)
+          const a = await this.o.ask({ tool: 'bash', title: `Bash(${command})`, access, detail: command, reason: L('多 Agent 计划里的最终检查', 'A final check of the plan'), ...(always ? { always } : {}) }, signal)
+          ok = a.type !== 'deny'
+          if (a.type === 'always' && always) this.permissions.remember(always.rule)
+        }
+        if (!ok) return { ok: false, refused: true, output: d.type === 'deny' ? d.reason : 'Not permitted.' }
+        approved.add(command)
+        const sh = findShell()
+        const r = await run(sh.file, [...sh.args, command], { cwd: dir, signal, timeoutMs: 900_000 })
+        return { ok: r.code === 0, output: plain(r.output).trim() + (r.timedOut ? '\n[timed out after 15 minutes]' : r.code ? `\n[exit code ${r.code}]` : '') }
+      },
+    })
+  }
+
+  /**
+   * An agent of an orchestration run. System prompt and tool list are the same
+   * for all of them; what a role may not do is refused when it is tried.
+   */
+  private teamAgent(j: Job): Worker {
+    const def = j.agent ? this.eco?.agents.get(j.agent) : undefined
+    const names = this.toolNames
+    const rules: Rule[] = []
+    const dir = j.dir
+    const cwd = dir ? path.join(dir, path.relative(this.ws.root, this.ws.cwd)) : this.ws.cwd
+    const tools = [...this.tools().filter(t => !MAIN_ONLY.has(t.name)), verdictTool(v => j.onVerdict?.(v)), ...this.skillTool(rules)]
+    let target: Promise<Target | undefined> | undefined
+    let agent: Worker | undefined
+    const refuse = (tool: string): string | undefined => {
+      if (tool === 'verdict') return j.phase === 'review' ? undefined : 'Only reviewers may call verdict.'
+      if (j.phase !== 'work' && WRITERS.has(tool)) return 'Your role does not change files.'
+      if (def && names && ((def.tools && !def.tools.some(n => names(n, tool))) || def.disallowed.some(n => names(n, tool)))) return `The agent "${def.name}" may not use ${tool}.`
+      return undefined
+    }
+    return {
+      send: async prompt => {
+        target ??= def ? this.targetOf(def) : Promise.resolve(undefined)
+        const t = await target
+        agent ??= startSubAgent(
+          { ...this.subAgentHost(), extraAllow: () => rules },
+          {
+            name: j.name, prompt, run: j.run, phase: j.phase, signal: j.signal, tools, refuse,
+            system: `${TEAM_PROMPT}\n\n${platformNote()}${projectInstructions(this.instructions())}`,
+            ...(j.phase === 'explore' ? { mode: 'plan' as const } : {}),
+            ...(def?.maxTurns ? { maxSteps: def.maxTurns } : {}),
+            ...(t ? { target: () => t } : {}),
+            ...(dir ? { cwd, root: dir, permissions: this.permissions.at(dir, cwd), ...(this.hooks ? { hooks: this.hooks.at(cwd) } : {}) } : {}),
+          },
+        )
+        return agent.send(prompt)
+      },
+    }
+  }
+
+  private instructions(): string | undefined {
+    return (this.eco && this.parts?.instructions.instructionsText(this.eco.instructions)) || undefined
+  }
   private promptContext() {
     const skills = this.parts?.skills.catalogue(this.skills())
-    const instructions = this.eco && this.parts?.instructions.instructionsText(this.eco.instructions)
+    const instructions = this.instructions()
     return { ...this.ws, ...(skills ? { skills } : {}), ...(instructions ? { instructions } : {}) }
   }
 
@@ -517,6 +650,7 @@ export class Runtime {
       notes: () => this.notes(),
     })
     this.lastMode = 'default'
+    this.lastSuper = 'off'
     if (from) this.agent.load(from.messages)
     if (this.selected) this.store.set({ model: this.selected.ref })
   }
@@ -534,6 +668,9 @@ export class Runtime {
     const out: string[] = []
     if (this.permissions.mode !== this.lastMode) out.push(MODE_NOTES[this.permissions.mode])
     this.lastMode = this.permissions.mode
+    const now = this.supercode ? 'on' : this.once ? 'once' : 'off'
+    if (now !== this.lastSuper || now === 'once') out.push(now === 'off' ? SUPERCODE_OFF : SUPERCODE_ON(now === 'once'))
+    this.lastSuper = now
     out.push(...this.pendingNotes.splice(0))
     return out
   }

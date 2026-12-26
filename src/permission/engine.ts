@@ -56,20 +56,49 @@ export function suggestRule(a: Access): { rule: string; label: string } | undefi
 }
 
 export class PermissionEngine {
-  mode: PermissionMode
+  private own: PermissionMode
+  private readonly parent: PermissionEngine | undefined
   readonly root: string
   readonly cwd: string
-  private rules: Rule[] = []
+  private stored: Rule[] = []
   /** Directories outside the workspace that may be read freely, e.g. installed skills. */
   readonly readRoots: string[] = []
   readonly ignored: { source: string; text: string }[] = []
 
-  constructor(o: { root: string; cwd: string; mode?: PermissionMode }) {
+  constructor(o: { root: string; cwd: string; mode?: PermissionMode; parent?: PermissionEngine }) {
     this.root = o.root
     this.cwd = o.cwd
-    this.mode = o.mode ?? 'default'
+    this.own = o.mode ?? 'default'
+    this.parent = o.parent
+    if (o.parent) {
+      this.readRoots = o.parent.readRoots
+      return
+    }
     const saved = readJson<{ allow?: string[] }>(this.stateFile())
     this.addRules({ allow: saved?.allow ?? [] }, 'saved', this.root)
+  }
+
+  /**
+   * The same rules for a separate copy of the workspace. Edits inside the copy
+   * need no question: nothing reaches the user's files before it is merged.
+   */
+  at(root: string, cwd: string): PermissionEngine {
+    return new PermissionEngine({ root, cwd, parent: this })
+  }
+  get mode(): PermissionMode {
+    return this.parent ? (this.parent.mode === 'plan' ? 'plan' : 'accept-edits') : this.own
+  }
+  set mode(m: PermissionMode) {
+    this.own = m
+  }
+  private get rules(): readonly Rule[] {
+    if (!this.parent) return this.stored
+    const from = this.parent.root
+    return this.parent.rules.flatMap(r => {
+      if (r.base !== from) return [r]
+      const moved = { ...r, base: this.root }
+      return r.kind === 'allow' ? [moved] : [moved, r]
+    })
   }
 
   private stateFile(): string {
@@ -84,13 +113,14 @@ export class PermissionEngine {
     for (const kind of ['deny', 'ask', 'allow'] as RuleKind[])
       for (const text of set[kind] ?? []) {
         const r = typeof text === 'string' ? parseRule(text, kind, source, base) : { ignored: JSON.stringify(text) }
-        if ('rule' in r) this.rules.push(r.rule)
+        if ('rule' in r) this.stored.push(r.rule)
         else this.ignored.push({ source, text: `${kind} ${r.ignored}` })
       }
   }
 
   /** Remembers a rule for this project, outside the repository. */
   remember(rule: string): void {
+    if (this.parent) return this.parent.remember(rule)
     const saved = readJson<{ allow?: string[] }>(this.stateFile()) ?? {}
     const allow = [...new Set([...(saved.allow ?? []), rule])]
     writeJson(this.stateFile(), { allow })

@@ -65,7 +65,7 @@ describe.each(['openai', 'anthropic'] as const)('agent loop over %s', protocol =
     const third = fake.requests[3]!.body.messages.at(-1)
     expect(JSON.stringify(third)).toContain('z')
     const names = fake.requests[0]!.body.tools.map((t: any) => t.name ?? t.function.name)
-    expect(names).toEqual(['read', 'write', 'edit', 'multi_edit', 'delete', 'glob', 'grep', 'bash', 'git', 'todo', 'web_fetch', 'web_search', 'task'])
+    expect(names).toEqual(['read', 'write', 'edit', 'multi_edit', 'delete', 'glob', 'grep', 'bash', 'git', 'todo', 'web_fetch', 'web_search', 'task', 'orchestrate'])
     // The session file replays to the same conversation and never holds the key.
     const s = loadSession(rt.store.file)
     expect(s.messages).toEqual(JSON.parse(JSON.stringify(rt.agent.messages)))

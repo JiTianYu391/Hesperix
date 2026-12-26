@@ -116,6 +116,11 @@ export class Hooks implements HookRunner {
     this.c = c
   }
 
+  /** The same hooks for an agent that works in a copy of the project. */
+  at(cwd: string): Hooks {
+    return new Hooks(this.list, { ...this.c, cwd })
+  }
+
   private pick(event: HookEvent, candidates: string[] | null): Hook[] {
     const seen = new Set<string>()
     return this.list.filter(h => {

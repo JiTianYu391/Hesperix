@@ -19,7 +19,7 @@
 - [x] 2 Agent 核心：供应商 15 家、模型列表、effort、工具 13 个、权限引擎、会话与压缩、子 Agent、`-p`、`provider` 命令（单测 163、e2e 13）
 - [x] 3 完整 TUI：引导、对话、权限框、滑块、鼠标、选择复制、补全、会话恢复
 - [x] 4 生态兼容：信任、说明文件、Skills、MCP（新旧两版、OAuth、导入）、Hooks、子 Agent、命令、`/doctor`、`COMPATIBILITY.md`（单测 237、e2e 39）
-- [ ] 5 supercode
+- [x] 5 supercode：JSON 任务图、调度、git worktree 隔离、独立审查与返工、合并冲突处理、最终检查、`/tasks` 面板（单测 18、e2e 1；只用假服务器测过，没有用真实模型跑过编排）
 - [ ] 6 插件与 ACP
 - [ ] 7 降低 token、提高缓存命中率（SPEC 2.4，用户 2026-12-26 追加，指定在前面各阶段之后做）
 - [ ] 8 开源收尾与自查（原阶段 7，顺延）

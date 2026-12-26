@@ -98,7 +98,7 @@ export class UI {
       if ((this.rt.config.theme ?? 'auto') === 'auto') this.setTheme(themeFor(undefined, bg))
     }
     screen.selection.onSelect = t => void this.copy(t)
-    this.rt.tasks.subscribe(() => this.bump())
+    this.rt.tasks.subscribe(() => this.refreshLists())
     this.transcript.push(this.logoEntry())
     // The first frame comes first; colouring code can wait.
     setTimeout(() => void loadHighlighter().then(() => this.bump()), 50).unref()

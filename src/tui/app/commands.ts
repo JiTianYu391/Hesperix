@@ -6,7 +6,7 @@ import { childEnv, run } from '../../tools/process.ts'
 import type { PickItem } from './dialogs.ts'
 import { ago } from './format.ts'
 import type { Command, UI } from './ui.ts'
-import { agentsPanel, hooksPanel, mcpPanel, skillsPanel } from './panels.ts'
+import { agentsPanel, hooksPanel, mcpPanel, skillsPanel, tasksPanel } from './panels.ts'
 import { addProvider, chooseModel, manageProviders } from './wizard.ts'
 
 const KEYS = (): [string, string][] => [
@@ -53,6 +53,7 @@ export function builtinCommands(ui: UI): Command[] {
       ui.say(on ? L(`${BRAND.mode.name} 已开启，实际强度 ${rt.effectiveEffort() ?? '默认'}`, `${BRAND.mode.name} is on, effort ${rt.effectiveEffort() ?? 'default'}`) : L(`${BRAND.mode.name} 已关闭`, `${BRAND.mode.name} is off`))
     }, { args: '[on|off]' }),
     add('resume', L('恢复以前的会话', 'resume an earlier session'), () => resumeSession(ui)),
+    add('tasks', L('子 Agent：进度、展开、暂停、停止', 'sub-agents: progress, details, pause, stop'), () => tasksPanel(ui), { busy: true }),
     add('skills', L('查看和开关 skills', 'view and switch skills'), () => skillsPanel(ui)),
     add('mcp', L('MCP 服务器：状态、登录、开关', 'MCP servers: status, login, switches'), () => mcpPanel(ui), { busy: true }),
     add('hooks', L('查看和开关 hooks', 'view and switch hooks'), () => hooksPanel(ui)),

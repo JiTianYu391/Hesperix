@@ -11,11 +11,13 @@ export interface SubAgentRequest {
   system: string
   tools: Tool[]
   mode?: PermissionMode
+  refuse?(tool: string): string | undefined
   target?(): Target
   maxSteps?: number
   cwd?: string
   root?: string
   permissions?: AgentOptions['permissions']
+  hooks?: AgentOptions['hooks']
   run?: string
   phase?: string
   signal: AbortSignal
@@ -25,8 +27,12 @@ export interface SubAgentRequest {
 export type SubAgentHost = Pick<AgentOptions, 'cwd' | 'root' | 'target' | 'permissions' | 'ask' | 'hooks' | 'extraAllow'> & { tasks: TaskRegistry }
 
 /** Runs one sub-agent to completion under the same permissions as the main agent. */
-export async function runSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId?: string): Promise<TurnResult> {
+export const runSubAgent = (host: SubAgentHost, r: SubAgentRequest, taskId?: string): Promise<TurnResult> => startSubAgent(host, r, taskId).send(r.prompt)
+
+/** A sub-agent that keeps its conversation between messages. */
+export function startSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId?: string): { id: string; send(prompt: string): Promise<TurnResult> } {
   const { tasks } = host
+  const hooks = r.hooks ?? host.hooks
   const id = taskId ?? tasks.create({ name: r.name, prompt: r.prompt, ...(r.run ? { run: r.run } : {}), ...(r.phase ? { phase: r.phase } : {}) }).id
   const signal = AbortSignal.any([r.signal, tasks.signal(id)])
   const usage = { input: 0, output: 0 }
@@ -42,8 +48,9 @@ export async function runSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId
     ask: host.ask,
     ...(host.extraAllow ? { extraAllow: host.extraAllow } : {}),
     ...(r.mode ? { mode: r.mode } : {}),
+    ...(r.refuse ? { refuse: r.refuse } : {}),
     // Prompt and stop hooks belong to the user's own turns.
-    hooks: host.hooks && { ...bindHooks(host.hooks), userPromptSubmit: async () => ({}), stop: async () => ({}) },
+    hooks: hooks && { ...bindHooks(hooks), userPromptSubmit: async () => ({}), stop: async () => ({}) },
     name: r.name,
     maxSteps: r.maxSteps ?? 100,
     gate: () => tasks.gate(id),
@@ -60,10 +67,16 @@ export async function runSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId
       }
     },
   })
-  tasks.update(id, { status: 'running', startedAt: Date.now() })
-  const res = await agent.run(userText(r.prompt), signal).catch((e): TurnResult => ({ reason: 'error', text: String((e as Error).message), ms: 0, usage, steps }))
-  tasks.update(id, { status: res.reason === 'done' ? 'done' : res.reason === 'aborted' ? 'stopped' : 'failed', endedAt: Date.now(), result: res.text || (res.error?.message ?? '') })
-  return res
+  return {
+    id,
+    async send(prompt) {
+      if (signal.aborted) return { reason: 'aborted', text: '', ms: 0, usage: { input: 0, output: 0 }, steps: 0 }
+      tasks.start(id)
+      const res = await agent.run(userText(prompt), signal).catch((e): TurnResult => ({ reason: 'error', text: String((e as Error).message), ms: 0, usage, steps }))
+      tasks.update(id, { status: res.reason === 'done' ? 'done' : res.reason === 'aborted' ? 'stopped' : 'failed', endedAt: Date.now(), result: res.text || (res.error?.message ?? '') })
+      return res
+    },
+  }
 }
 
 const bindHooks = (h: NonNullable<AgentOptions['hooks']>) => ({ preToolUse: h.preToolUse.bind(h), postToolUse: h.postToolUse.bind(h) })

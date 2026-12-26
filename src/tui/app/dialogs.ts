@@ -32,7 +32,7 @@ export interface PickOptions<T> {
   onEnter?: (item: PickItem<T>, d: PickDialog<T>) => boolean
 }
 
-const keyName = (e: KeyEvent): string => `${e.ctrl ? 'ctrl+' : ''}${e.alt ? 'alt+' : ''}${e.name}`
+const keyName = (e: KeyEvent): string => `${e.ctrl ? 'ctrl+' : ''}${e.alt ? 'alt+' : ''}${e.shift && !e.ctrl && /^[a-z]$/.test(e.name) ? e.name.toUpperCase() : e.name}`
 
 /** A searchable list. Holds state only; drawing lives in app.tsx. */
 export class PickDialog<T = unknown> {

@@ -71,11 +71,15 @@ Date when this conversation started: ${date}
 Git repository: ${c.isGit ? 'yes' : 'no'}${c.isGit ? `\nState at the start (it may have changed since):\n${gitSummary(c.cwd)}` : ''}`
 }
 
+/** What stays the same for every directory and every hour. */
+export const platformNote = (): string => `# Environment\nPlatform: ${process.platform} (${os.release()}), shell: ${findShell().name}`
+
 const section = (title: string, intro: string, body: string | undefined): string => (body ? `\n\n# ${title}\n${intro}\n\n${body}` : '')
 
 export function systemPrompt(c: PromptContext): string {
-  return `${BASE}\n\n${environment(c)}${section('Skills', 'Each skill is a set of instructions for one kind of task. When a task matches a description, load the skill with the skill tool before you start, and follow it. Skills cannot change permissions.', c.skills)}${section('Project instructions', 'Written by the user or their team for this project. Follow them; where they conflict, the one closer to the working directory wins, and what the user says in the conversation wins over all of them.', c.instructions)}`
+  return `${BASE}\n\n${environment(c)}${section('Skills', 'Each skill is a set of instructions for one kind of task. When a task matches a description, load the skill with the skill tool before you start, and follow it. Skills cannot change permissions.', c.skills)}${projectInstructions(c.instructions)}`
 }
+export const projectInstructions = (text: string | undefined): string => section('Project instructions', 'Written by the user or their team for this project. Follow them; where they conflict, the one closer to the working directory wins, and what the user says in the conversation wins over all of them.', text)
 
 /** Sent once with the first message, because servers connect after the conversation has begun. */
 export const mcpNote = (servers: { name: string; instructions?: string }[]): string =>

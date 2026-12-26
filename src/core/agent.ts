@@ -45,6 +45,8 @@ export interface AgentOptions {
   gate?(): Promise<void>
   /** Notes to send along with the next user message, e.g. a changed permission mode. */
   notes?(): string[]
+  /** Refuses calls that do not fit this agent's role; returns the reason. */
+  refuse?(tool: string): string | undefined
   /** Rules granted by a skill the user trusts. */
   extraAllow?(): Rule[]
 }
@@ -395,6 +397,7 @@ export class Agent {
           bad = (e as Error).message
         }
       }
+      if (tool) bad ??= this.o.refuse?.(tool.name)
       this.o.emit({ type: 'tool_start', id: c.id, name: c.name, label, title, input: c.input })
       if (bad !== undefined) return this.end(asked, { text: bad, isError: true }, 0)
       if (signal.aborted || stop) return this.end(asked, { text: signal.aborted ? 'Interrupted by the user before it ran.' : 'Not run, because the user declined an earlier call.', isError: true }, 0)
