@@ -9,6 +9,9 @@ import { defineTool, type Tool, type ToolContext, ToolError } from './tool.ts'
 
 type Where = Pick<ToolContext, 'cwd' | 'root'>
 const MAX_FILE = 20 * 1024 * 1024
+/** Lines and characters a read without a limit returns. */
+const PAGE_LINES = 1000
+const PAGE_CHARS = 40_000
 const MAX_LINES = 2000
 const MAX_LINE = 2000
 const MAX_CHARS = 120_000
@@ -132,7 +135,8 @@ export const readTool = defineTool({
   description: `Read a file, or list a directory.
 
 - Text comes back with line numbers in the form "<number>\\t<line>". The number and the tab are not part of the file; never include them in an edit.
-- Reads up to ${MAX_LINES} lines from the start. For longer files pass offset (first line, starting at 1) and limit.
+- Returns the first ${PAGE_LINES} lines (at most ${PAGE_CHARS} characters). For longer files pass offset (first line, starting at 1) and limit (at most ${MAX_LINES}). If you know which part you need, read only that part.
+- Lines you have already read stay in the conversation: as long as the file has not changed, reading them again only returns a note.
 - Images (png, jpg, gif, webp) are shown to you if the model accepts images.
 - Read several files at once by making several calls in the same reply.
 - Read a file before you change it. To find something in a large codebase, use grep or glob first.`,
@@ -164,16 +168,28 @@ export const readTool = defineTool({
     if (lines.at(-1) === '') lines.pop()
     const start = (i.offset ?? 1) - 1
     if (start >= lines.length) throw new ToolError(`The file has only ${lines.length} lines`)
-    const part = lines.slice(start, start + Math.min(i.limit ?? MAX_LINES, MAX_LINES))
+    const real = resolveReal(file)
+    const st = statSync(file)
+    const last = Math.min(lines.length, start + Math.min(i.limit ?? PAGE_LINES, MAX_LINES))
+    const marks = ctx.reads.get(real) ?? []
+    const have = marks.find(r => r.mtimeMs === st.mtimeMs && r.size === st.size && (r.from <= start && r.to >= last || r.from === start && r.asked === last))
+    if (have) {
+      // Someone who asks once more gets the text: it may have been overlooked.
+      ctx.reads.set(real, marks.filter(r => r !== have))
+      return { text: `Unchanged: lines ${start + 1}-${Math.min(last, have.to)} of ${lines.length} are already in this conversation, from your earlier read of lines ${have.from + 1}-${have.to}.`, display: { kind: 'summary', text: L('未改动，已在上下文里', 'unchanged, already in context') } }
+    }
+    const room = i.limit === undefined ? PAGE_CHARS : MAX_CHARS
+    const part = lines.slice(start, last)
     let out = ''
     let n = 0
     for (const l of part) {
       const row = `${start + n + 1}\t${l.length > MAX_LINE ? `${l.slice(0, MAX_LINE)}… [line cut, ${l.length} characters]` : l}\n`
-      if (out.length + row.length > MAX_CHARS) break
+      if (out.length + row.length > room && n) break
       out += row
       n++
     }
     const end = start + n
+    ctx.reads.set(real, [...marks.filter(r => r.mtimeMs === st.mtimeMs && r.size === st.size), { id: ctx.callId, mtimeMs: st.mtimeMs, size: st.size, from: start, to: end, asked: last }])
     if (end < lines.length) out += `\n[Lines ${start + 1}-${end} of ${lines.length}. Continue with offset ${end + 1}.]`
     return { text: out, display: { kind: 'summary', text: L(`读取 ${n} 行`, `Read ${n} lines`) } }
   },

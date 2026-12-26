@@ -19,6 +19,12 @@ const err = (s: string): void => void process.stderr.write(`${s}\n`)
 export const EXIT = { done: 0, error: 1, usage: 2, incomplete: 3, aborted: 130 } as const
 const code = (r: TurnResult): number => (r.reason === 'done' ? EXIT.done : r.reason === 'error' ? EXIT.error : r.reason === 'aborted' ? EXIT.aborted : EXIT.incomplete)
 
+/** Everything this run cost, sub-agents included, when all prices are known. */
+const cost = (rt: Runtime): { cost_usd?: number } => {
+  const rows = [...rt.ledger.rows.values()]
+  return rows.length && rows.every(r => r.cost !== undefined) ? { cost_usd: Number(rows.reduce((a, r) => a + r.cost!, 0).toFixed(6)) } : {}
+}
+
 /** One line of stream-json; the shape is documented in the README. */
 export function streamLine(e: AgentEvent): Record<string, unknown> | null {
   switch (e.type) {
@@ -86,7 +92,8 @@ export async function runPrint(a: Args): Promise<number> {
     await out(
       `${JSON.stringify({
         type: 'result', status: r.reason, result: r.text, session_id: rt.store.id, model: `${rt.selected.ref.provider}/${rt.selected.ref.id}`, steps: r.steps, duration_ms: r.ms,
-        usage: { input_tokens: r.usage.input, output_tokens: r.usage.output, cache_read_tokens: r.usage.cacheRead ?? 0 },
+        usage: { input_tokens: r.usage.input, output_tokens: r.usage.output, cache_read_tokens: r.usage.cacheRead ?? 0, cache_write_tokens: r.usage.cacheWrite ?? 0 },
+        ...cost(rt),
         ...(r.error ? { error: { kind: r.error.kind, message: r.error.message, ...(r.error.status ? { http_status: r.error.status } : {}) } } : {}),
       })}\n`,
     )

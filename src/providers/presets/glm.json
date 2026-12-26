@@ -139,7 +139,8 @@
     "https://docs.bigmodel.cn/cn/coding-plan/quick-start",
     "https://docs.bigmodel.cn/cn/guide/capabilities/thinking",
     "https://docs.z.ai/guides/overview/quick-start",
-    "https://docs.z.ai/devpack/quick-start"
+    "https://docs.z.ai/devpack/quick-start",
+    "https://docs.z.ai/guides/capabilities/cache"
   ],
   "modelsDev": [
     "zhipuai"

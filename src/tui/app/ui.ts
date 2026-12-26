@@ -548,7 +548,7 @@ export class UI {
       } else if (!s.onSuper && was) this.glow.disable(this.now, this.rich)
       this.bump()
     }
-    const ok = await this.open<SliderDialog, boolean>(done => new SliderDialog(s, select, done))
+    const ok = await this.open<SliderDialog, boolean>(done => Object.assign(new SliderDialog(s, select, done), { cost: rt.switchCost() }))
     if (!ok) {
       if (before.supercode) this.glow.enable(this.now)
       else this.glow.disable(this.now, this.rich)

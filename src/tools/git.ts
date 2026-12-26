@@ -3,7 +3,7 @@ import { L } from '../core/i18n.ts'
 import { isReadOnlyGit } from '../permission/shell.ts'
 import { MAX_OUTPUT } from './bash.ts'
 import { childEnv, plain, run } from './process.ts'
-import { clip, defineTool, ToolError } from './tool.ts'
+import { defineTool, shorten, ToolError } from './tool.ts'
 
 const OPS = ['status', 'diff', 'log', 'show', 'blame', 'branch', 'add', 'commit', 'switch', 'restore', 'stash', 'fetch', 'pull', 'push', 'merge', 'rebase', 'cherry-pick', 'revert', 'reset', 'tag', 'remote', 'worktree', 'mv', 'ls-files', 'rev-parse'] as const
 type Input = { op: (typeof OPS)[number]; args?: string[] | undefined; message?: string | undefined }
@@ -46,7 +46,7 @@ export const gitTool = defineTool({
     }).catch(e => {
       throw new ToolError(e.code === 'ENOENT' ? 'git is not installed' : e.message)
     })
-    const out = clip(plain(r.output).trimEnd(), MAX_OUTPUT, 'limit it with a path, --stat or -n')
+    const out = shorten(plain(r.output).trimEnd(), MAX_OUTPUT, ctx, 'limit it with a path, --stat or -n')
     const n = out ? out.split('\n').length : 0
     const status = r.aborted ? '[Interrupted by the user]' : r.timedOut ? '[Stopped after 180 s]' : r.code ? `[Exit code ${r.code}]` : ''
     return {

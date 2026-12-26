@@ -22,7 +22,7 @@ let ctx: ToolContext
 beforeEach(() => {
   dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'hx-tools-')))
   process.env.HESPERIX_HOME = path.join(dir, '.home')
-  ctx = { cwd: dir, root: dir, signal: new AbortController().signal, progress() {}, callId: 'c', seen: new Map() }
+  ctx = { cwd: dir, root: dir, signal: new AbortController().signal, progress() {}, callId: 'c', seen: new Map(), reads: new Map(), keep: () => undefined }
 })
 const put = (f: string, s: string | Buffer) => {
   mkdirSync(path.dirname(path.join(dir, f)), { recursive: true })
@@ -58,6 +58,7 @@ describe('files', () => {
   it('reads with line numbers, ranges and helpful errors', async () => {
     put('a.txt', 'one\ntwo\nthree\n')
     expect((await run(readTool, { path: 'a.txt' })).text).toBe('1\tone\n2\ttwo\n3\tthree\n')
+    ctx.reads.clear()
     expect((await run(readTool, { path: 'a.txt', offset: 2, limit: 1 })).text).toContain('Continue with offset 3')
     await expect(run(readTool, { path: 'A.txt.bak' })).rejects.toThrow('not found')
     await expect(run(readTool, { path: 'a.md' })).rejects.toThrow('Did you mean')

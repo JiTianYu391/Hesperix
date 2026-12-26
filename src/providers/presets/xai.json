@@ -20,7 +20,10 @@
           "reasoning_content"
         ],
         "replayReasoning": null,
-        "effortParam": "reasoning_effort"
+        "effortParam": "reasoning_effort",
+        "cacheKey": {
+          "header": "x-grok-conv-id"
+        }
       },
       "search": {
         "kind": "openai-responses"
@@ -33,7 +36,8 @@
   "keyUrl": "https://console.x.ai/team/default/api-keys",
   "docs": [
     "https://docs.grok.com/developers/rest-api-reference/inference/models",
-    "https://docs.grok.com/developers/model-capabilities/text/reasoning"
+    "https://docs.grok.com/developers/model-capabilities/text/reasoning",
+    "https://docs.x.ai/developers/advanced-api-usage/prompt-caching/how-it-works"
   ],
   "modelsDev": [
     "xai"

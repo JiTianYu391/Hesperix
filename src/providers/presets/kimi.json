@@ -27,7 +27,11 @@
           "thinking": {
             "type": "disabled"
           }
-        }
+        },
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        },
+        "cacheMinutes": 5
       },
       "search": {
         "kind": "kimi",
@@ -56,7 +60,11 @@
           "thinking": {
             "type": "disabled"
           }
-        }
+        },
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        },
+        "cacheMinutes": 5
       },
       "modelsDev": [
         "moonshotai"
@@ -88,7 +96,8 @@
           "thinking": {
             "type": "disabled"
           }
-        }
+        },
+        "cacheMinutes": 5
       },
       "modelsDev": [
         "kimi-code-plan-cn"
@@ -116,7 +125,8 @@
           "thinking": {
             "type": "disabled"
           }
-        }
+        },
+        "cacheMinutes": 5
       },
       "modelsDev": [
         "kimi-code-plan-global"
@@ -135,7 +145,8 @@
     "https://platform.kimi.ai/docs/api/overview",
     "https://platform.kimi.com/docs/api/list-models",
     "https://platform.kimi.com/docs/guide/use-reasoning-effort",
-    "https://www.kimi.com/code/docs/en/"
+    "https://www.kimi.com/code/docs/en/",
+    "https://platform.kimi.ai/docs/guide/context-caching"
   ],
   "modelsDev": [
     "moonshotai-cn"

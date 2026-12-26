@@ -11,7 +11,12 @@ export const adapterSchema = z.strictObject({
   thinking: z.enum(['adaptive', 'enabled', 'omit']).optional(),
   /** Ask for readable thinking summaries (only endpoints that document `display`). */
   thinkingDisplay: z.boolean().optional(),
+  /** Mark cache breakpoints, for vendors that only cache what is marked. */
   cacheControl: z.boolean().optional(),
+  /** Where to send the conversation ID that leads requests to the machine holding their cache. */
+  cacheKey: z.strictObject({ body: z.string().optional(), header: z.string().optional() }).optional(),
+  /** Minutes an unused cache entry lives, per the vendor's docs. */
+  cacheMinutes: z.number().positive().optional(),
   eagerToolInput: z.boolean().optional(),
   /** OpenAI protocol: delta fields that hold reasoning text. */
   reasoningFields: z.array(z.string()).optional(),

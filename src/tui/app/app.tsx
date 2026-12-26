@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { L } from '../../core/i18n.ts'
 import { findKeyword } from '../../core/keyword.ts'
 import type { TodoItem } from '../../core/types.ts'
+import { hitRate } from '../../core/cache.ts'
 import { displayPath } from '../../permission/paths.ts'
 import { shimmer } from '../animation.ts'
 import { Attr, type Style } from '../buffer.ts'
@@ -299,6 +300,8 @@ function Status({ ui }: { ui: UI }) {
   const used = rt.agent.contextReported
   const pct = ctx && used ? Math.min(100, Math.round((rt.agent.contextUsed / ctx) * 100)) : undefined
   const ctxText = pct !== undefined ? L(`上下文 ${pct}%`, `context ${pct}%`) : used ? L(`上下文 ${count(used)} / 未知`, `context ${count(used)} / unknown`) : ''
+  const hit = hitRate(rt.agent.cache.total)
+  const hitText = hit === undefined ? '' : L(`缓存 ${Math.round(hit * 100)}%`, `cache ${Math.round(hit * 100)}%`)
   const mode = rt.permissions.mode
   const modeColor = mode === 'plan' ? t.info : mode === 'accept-edits' ? t.warning : t.muted
   const w = ui.screen.width
@@ -329,6 +332,7 @@ function Status({ ui }: { ui: UI }) {
         <>
           {rt.tasks.active > 0 && <Text shrink={0} spans={muted(L(`${rt.tasks.active} 个 Agent`, `${rt.tasks.active} agents`), 'tasks')} {...click('tasks', cmd('tasks'))} />}
           {ctxText && w > 50 && <Text shrink={0} spans={[{ text: ctxText, style: { fg: (pct ?? 0) > 80 ? t.warning : t.muted } }]} />}
+          {hitText && w > 62 && <Text shrink={0} spans={muted(hitText, 'usage')} {...click('usage', cmd('usage'))} />}
           <Text
             shrink={0}
             spans={{ text: mode, style: { fg: modeColor, ...(ui.hover === 'mode' ? { bg: t.hover } : {}) } }}
@@ -533,8 +537,9 @@ function SliderPanel({ ui, d }: { ui: UI; d: SliderDialog }) {
         }}
         onWheel={e => d.select(s.index + e.input.delta)}
       />
+      {d.cost && s.index !== d.first ? <Text shrink={0} marginTop={1} wrap="wrap" spans={{ text: d.cost, style: { fg: t.warning } }} /> : null}
       <Box direction="row" marginTop={1} shrink={0} gap={2}>
-        {hint(t, L('←/→ 调整 · 可点击或拖动', '←/→ adjust · click or drag'))}
+        {d.cost && s.index !== d.first ? null : hint(t, L('←/→ 调整 · 可点击或拖动', '←/→ adjust · click or drag'))}
         {([['ok', L('Enter 确认', 'Enter confirm'), true], ['no', L('Esc 取消', 'Esc cancel'), false]] as const).map(([id, text, v]) => (
           <Text key={id} shrink={0} spans={{ text, style: { fg: ui.hover === id ? t.text : t.muted, ...(ui.hover === id ? { bg: t.hover } : {}) } }} onHover={i => {
             ui.hover = i ? id : ''

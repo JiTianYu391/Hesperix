@@ -35,6 +35,7 @@ const ctx = { cwd: '', signal: new AbortController().signal, progress() {} } as 
 const call = (t: Tool | undefined, i: Record<string, unknown>) => t!.run(t!.parse(i) as never, ctx)
 const find = (n: string) => mcpTools(m).find(t => t.name === n)
 
+const noKeep = { keep: () => undefined }
 describe('MCP servers', () => {
   it.each([['modern', 'new'], ['legacy', 'old']] as const)('talks to a %s server over stdio', async (era, label) => {
     m.add(cfg('demo', node(era)), 'run')
@@ -232,8 +233,8 @@ describe('MCP tools', () => {
     expect(fitsDirectly(Array.from({ length: 41 }, (_, i) => fake(`t${i}`, '')))).toBe(false)
   })
   it('turns every kind of content into something readable', () => {
-    expect(toOutput({ content: [{ type: 'resource', resource: { uri: 'a://b', text: 'body' } }, { type: 'resource_link', uri: 'c://d', name: 'n' }, { type: 'audio', data: '' }] }).text).toMatch(/body[\s\S]*c:\/\/d "n"[\s\S]*audio content/)
-    expect(toOutput({ structuredContent: { a: 1 } }).text).toContain('"a": 1')
-    expect(toOutput({ content: [{ type: 'text', text: 'y'.repeat(200_000) }] }).text.length).toBeLessThan(61_000)
+    expect(toOutput({ content: [{ type: 'resource', resource: { uri: 'a://b', text: 'body' } }, { type: 'resource_link', uri: 'c://d', name: 'n' }, { type: 'audio', data: '' }] }, noKeep).text).toMatch(/body[\s\S]*c:\/\/d "n"[\s\S]*audio content/)
+    expect(toOutput({ structuredContent: { a: 1 } }, noKeep).text).toContain('"a": 1')
+    expect(toOutput({ content: [{ type: 'text', text: 'y'.repeat(200_000) }] }, noKeep).text.length).toBeLessThan(61_000)
   })
 })

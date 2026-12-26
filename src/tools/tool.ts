@@ -10,6 +10,17 @@ export interface ToolOutput {
   images?: ImageBlock[]
 }
 
+export interface ReadMark {
+  /** The call whose result holds the lines. */
+  id: string
+  mtimeMs: number
+  size: number
+  from: number
+  to: number
+  /** End of the range that was asked for; the page may have ended earlier. */
+  asked: number
+}
+
 export interface ToolContext {
   cwd: string
   /** Workspace root: the repository, or cwd outside of one. */
@@ -20,6 +31,10 @@ export interface ToolContext {
   callId: string
   /** Files read in this conversation, with the modification time seen. */
   seen: Map<string, number>
+  /** Which lines of which files are in the conversation right now. */
+  reads: Map<string, ReadMark[]>
+  /** Stores a long text and returns its path. */
+  keep(text: string): string | undefined
 }
 
 export interface Tool<I = any> {
@@ -70,6 +85,13 @@ export function defineTool<S extends z.ZodObject>(t: Omit<Tool<z.output<S>>, 'sc
 }
 
 export const toolSpec = (t: Tool): ToolSpec => ({ name: t.name, description: t.description, schema: t.schema })
+
+/** Shortens a long result and says where the rest is. */
+export function shorten(s: string, max: number, ctx: Pick<ToolContext, 'keep'>, note?: string): string {
+  if (s.length <= max) return s
+  const file = ctx.keep(s)
+  return clip(s, max, file ? `the full text is in ${file}: use grep or read with offset on it` : note)
+}
 
 /** Keeps the start and the end, which is where commands put what matters. */
 export function clip(s: string, max: number, note = 'use a narrower command to see the rest'): string {

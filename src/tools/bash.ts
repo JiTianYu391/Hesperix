@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { L } from '../core/i18n.ts'
 import { childEnv, findShell, plain, run } from './process.ts'
-import { clip, defineTool } from './tool.ts'
+import { defineTool, shorten } from './tool.ts'
 
 const DEFAULT_S = 120
 const MAX_S = 600
-export const MAX_OUTPUT = 30_000
+export const MAX_OUTPUT = 16_000
 
 const firstLine = (s: string): string => {
   const l = s.trim().split('\n')
@@ -22,7 +22,7 @@ export const bashTool = defineTool({
 - Every call starts in the working directory with a fresh shell: cd, variables and aliases do not carry over. Chain dependent steps with && in one call.
 - There is no terminal and no input. Use non-interactive flags (--yes, -m "message"); editors, pagers and prompts will fail.
 - The command is stopped after timeout seconds (default ${DEFAULT_S}, at most ${MAX_S}). Start a server in the background with "&" and redirect its output to a file; it is stopped when the session ends.
-- Output beyond ${MAX_OUTPUT} characters loses its middle. Filter long output with grep, head or tail.
+- Output beyond ${MAX_OUTPUT} characters loses its middle; the full text is then stored in a file that is named in the result. Look things up there with grep or read instead of running the command again.
 - Prefer the dedicated tools: read over cat, grep and glob over find and grep, edit over sed, git over plain git commands. They are faster and need fewer confirmations.
 - Quote paths that contain spaces. Never run destructive commands (rm -rf, git reset --hard, overwriting redirects) unless the user asked for exactly that.`
   },
@@ -44,7 +44,7 @@ export const bashTool = defineTool({
       timeoutMs: seconds * 1000,
       onOutput: t => ctx.progress(plain(t)),
     })
-    const out = clip(plain(r.output).trimEnd(), MAX_OUTPUT)
+    const out = shorten(plain(r.output).trimEnd(), MAX_OUTPUT, ctx)
     const failed = r.timedOut || r.aborted || r.code !== 0
     const status = r.aborted ? 'Interrupted by the user' : r.timedOut ? `Stopped after ${seconds} s (timeout)` : r.signal ? `Killed by ${r.signal}` : r.code ? `Exit code ${r.code}` : ''
     const lines = out ? out.split('\n').length : 0

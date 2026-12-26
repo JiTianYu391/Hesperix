@@ -44,6 +44,16 @@ export function toOpenAIMessages(system: string, messages: Message[], a: Adapter
   return out
 }
 
+/** Block-level breakpoints: the system prompt and the ends of the previous and of this request. */
+function mark(messages: Param[]): void {
+  const own = messages.filter((m, i) => m.role === 'user' || (m.role === 'tool' && messages[i + 1]?.role !== 'tool'))
+  for (const m of [messages[0], ...own.slice(-2)]) {
+    if (!m) continue
+    const parts = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : (m.content as Param[])
+    m.content = parts.map((p, i) => (i === parts.length - 1 ? { ...p, cache_control: { type: 'ephemeral' } } : p))
+  }
+}
+
 export function buildOpenAIBody(req: ChatRequest): Param {
   const { endpoint: e, model, effort } = req
   const a = e.adapter
@@ -56,6 +66,9 @@ export function buildOpenAIBody(req: ChatRequest): Param {
     ...(req.tools.length ? { tools: req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) } : {}),
     ...(max ? { [a.maxTokensParam ?? 'max_tokens']: max } : {}),
   }
+  if (req.cacheKey && a.cacheKey?.body) body[a.cacheKey.body] = req.cacheKey
+  // Only models with a price for writing have a cache that needs marks.
+  if (a.cacheControl && model.price?.cacheWrite) mark(body.messages as Param[])
   if (effort === 'off') Object.assign(body, a.disableThinking ?? {})
   else if (effort && a.effortParam === 'reasoning.effort') body.reasoning = { effort }
   else if (effort && a.effortParam) body.reasoning_effort = effort
@@ -110,7 +123,9 @@ const STOP: Record<string, StopReason> = { stop: 'end', tool_calls: 'tool_use', 
 function usageOf(u: Param, a: AdapterConfig): Usage {
   const d = u.prompt_tokens_details as Param | undefined
   const read = [d?.cached_tokens, ...(a.cacheReadFields ?? []).map(f => u[f]), u.cached_tokens].find((x): x is number => typeof x === 'number')
-  return { input: Number(u.prompt_tokens ?? 0), output: Number(u.completion_tokens ?? 0), ...(read ? { cacheRead: read } : {}) }
+  const write = [d?.cache_write_tokens, d?.cache_creation_input_tokens].find((x): x is number => typeof x === 'number')
+  // Zero is a figure, absent means the vendor does not say.
+  return { input: Number(u.prompt_tokens ?? 0), output: Number(u.completion_tokens ?? 0), ...(read !== undefined ? { cacheRead: read } : {}), ...(write ? { cacheWrite: write } : {}) }
 }
 
 interface Delta {
@@ -140,7 +155,7 @@ async function* stream(req: ChatRequest): AsyncIterable<StreamEvent> {
     return { type: 'thinking', delta: d }
   }
   try {
-    const s = await openaiSdk(req.endpoint).chat.completions.create(buildOpenAIBody(req) as unknown as OpenAI.ChatCompletionCreateParamsStreaming, { signal: req.signal ?? null })
+    const s = await openaiSdk(req.endpoint).chat.completions.create(buildOpenAIBody(req) as unknown as OpenAI.ChatCompletionCreateParamsStreaming, { signal: req.signal ?? null, ...(req.cacheKey && a.cacheKey?.header ? { headers: { [a.cacheKey.header]: req.cacheKey } } : {}) })
     for await (const chunk of s) {
       const err = (chunk as unknown as { error?: unknown }).error
       if (err) throw Object.assign(new Error('stream error'), { error: err })

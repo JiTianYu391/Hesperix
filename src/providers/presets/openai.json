@@ -20,7 +20,11 @@
         "effortParam": "reasoning_effort",
         "disableThinking": {
           "reasoning_effort": "none"
-        }
+        },
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        },
+        "cacheMinutes": 30
       },
       "search": {
         "kind": "openai-responses"
@@ -33,7 +37,8 @@
   "keyUrl": "https://platform.openai.com/api-keys",
   "docs": [
     "https://developers.openai.com/api/reference/resources/models/methods/list",
-    "https://developers.openai.com/api/docs/guides/reasoning"
+    "https://developers.openai.com/api/docs/guides/reasoning",
+    "https://developers.openai.com/api/docs/guides/prompt-caching"
   ],
   "modelsDev": [
     "openai"

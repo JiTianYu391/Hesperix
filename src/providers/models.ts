@@ -6,6 +6,17 @@ import { classifyError, classifyStatus, ProviderError } from './errors.ts'
 import { displayNames } from './model-name.ts'
 import type { Endpoint } from './registry.ts'
 
+/** USD per million tokens. */
+export interface Rates {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+export interface Price extends Rates {
+  /** Other rates for prompts longer than `over` tokens. */
+  tiers?: (Rates & { over: number })[]
+}
 export interface ModelInfo {
   id: string
   /** Display name; never sent anywhere. */
@@ -17,6 +28,7 @@ export interface ModelInfo {
   chat: boolean
   effort?: EffortInfo
   thinkingTypes?: string[]
+  price?: Price
 }
 export interface ModelList {
   models: ModelInfo[]
@@ -98,6 +110,39 @@ function isChat(m: Raw, dev: Raw | undefined): boolean {
   return !NOT_CHAT.test(String(m.id))
 }
 
+const rate = (v: unknown, scale = 1): number | undefined => {
+  const n = typeof v === 'string' && v.trim() ? Number(v) : typeof v === 'number' ? v : Number.NaN
+  // Routers publish -1 for "it depends".
+  return Number.isFinite(n) && n >= 0 ? Number((n * scale).toPrecision(8)) : undefined
+}
+function rates(input?: number, output?: number, cacheRead?: number, cacheWrite?: number): Rates | undefined {
+  // Some lists publish 0 for "does not apply".
+  return input === undefined || output === undefined ? undefined : { input, output, ...(cacheRead !== undefined ? { cacheRead } : {}), ...(cacheWrite ? { cacheWrite } : {}) }
+}
+/** Prices from the vendor's own list (per token), else from models.dev (per million). */
+function priceOf(m: Raw, dev: Raw | undefined): Price | undefined {
+  const own = obj(m.pricing)
+  if (own && typeof own.prompt === 'string') {
+    const of = (p: Raw) => rates(rate(p.prompt, 1e6), rate(p.completion, 1e6), rate(p.input_cache_read, 1e6), rate(p.input_cache_write, 1e6))
+    const base = of(own)
+    const tiers = (Array.isArray(own.overrides) ? own.overrides : []).flatMap(o => {
+      const r = obj(o) && of({ ...own, ...(o as Raw) })
+      return r && typeof (o as Raw).min_prompt_tokens === 'number' ? [{ ...r, over: (o as { min_prompt_tokens: number }).min_prompt_tokens }] : []
+    })
+    return base && { ...base, ...(tiers.length ? { tiers } : {}) }
+  }
+  const c = obj(dev?.cost)
+  if (!c) return undefined
+  const of = (p: Raw) => rates(rate(p.input), rate(p.output), rate(p.cache_read), rate(p.cache_write))
+  const base = of(c)
+  const tiers = (Array.isArray(c.tiers) ? c.tiers : []).flatMap(o => {
+    const r = obj(o) && of(o as Raw)
+    const t = obj(obj(o)?.tier)
+    return r && t?.type === 'context' && typeof t.size === 'number' ? [{ ...r, over: t.size }] : []
+  })
+  return base && { ...base, ...(tiers.length ? { tiers } : {}) }
+}
+
 function images(m: Raw, dev: Raw | undefined): boolean | undefined {
   const caps = obj(m.capabilities)
   const a = obj(caps?.image_input)?.supported ?? caps?.vision ?? m.supports_image_in
@@ -134,9 +179,10 @@ export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, 
     const types = obj(obj(obj(m.capabilities)?.thinking)?.types)
     const tools = toolSupport(m, dev)
     const img = images(m, dev)
+    const price = over.price ?? priceOf(m, dev)
     return {
       id, label: labels.get(id)!, chat: isChat({ ...m, id }, dev),
-      ...(context ? { context } : {}), ...(maxOutput ? { maxOutput } : {}), ...(tools !== undefined ? { tools } : {}), ...(img !== undefined ? { images: img } : {}), ...(effort ? { effort } : {}),
+      ...(context ? { context } : {}), ...(maxOutput ? { maxOutput } : {}), ...(tools !== undefined ? { tools } : {}), ...(img !== undefined ? { images: img } : {}), ...(effort ? { effort } : {}), ...(price ? { price } : {}),
       ...(types ? { thinkingTypes: Object.entries(types).filter(([, v]) => obj(v)?.supported === true).map(([k]) => k) } : {}),
     }
   })
@@ -145,6 +191,8 @@ export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, 
 const MODELS_DEV = 'https://models.dev/api.json'
 const devFile = () => userDir('cache', 'models-dev.json')
 interface DevCache {
+  /** 2: with prices. */
+  v?: number
   fetchedAt: number
   providers: Record<string, Record<string, Raw>>
 }
@@ -158,13 +206,13 @@ export async function loadCatalog(ids: string[], force = false): Promise<Record<
   } catch {
     c = undefined
   }
-  if (force || !c || Date.now() - c.fetchedAt > TTL) {
+  if (force || !c || c.v !== 2 || Date.now() - c.fetchedAt > TTL) {
     try {
       const res = await fetch(env('MODELS_DEV_URL') ?? MODELS_DEV, { signal: AbortSignal.timeout(8000) })
       if (res.ok) {
         const all = (await res.json()) as Record<string, { models?: Record<string, Raw> }>
-        const keep = ['id', 'name', 'limit', 'tool_call', 'reasoning_options', 'modalities', 'status']
-        c = { fetchedAt: Date.now(), providers: {} }
+        const keep = ['id', 'name', 'limit', 'tool_call', 'reasoning_options', 'modalities', 'status', 'cost']
+        c = { v: 2, fetchedAt: Date.now(), providers: {} }
         for (const [pid, p] of Object.entries(all)) {
           const out: Record<string, Raw> = {}
           for (const [mid, m] of Object.entries(p.models ?? {})) out[mid] = Object.fromEntries(keep.filter(k => k in m).map(k => [k, m[k]]))

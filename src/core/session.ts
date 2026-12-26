@@ -11,6 +11,8 @@ type Entry =
   /** The conversation the model sees starts over with these messages. */
   | { t: 'compact'; messages: Message[]; at: number }
   | { t: 'set'; model?: ModelRef; effort?: string | null }
+  | { t: 'prune'; texts: Record<string, string> }
+  | { t: 'prefix'; hash: string }
   | { t: 'turn'; ms: number }
 
 export interface LoadedSession {
@@ -22,6 +24,8 @@ export interface LoadedSession {
   history: { message?: Message; compacted?: boolean; turnMs?: number }[]
   model?: ModelRef
   effort?: string | null
+  /** Fingerprint of the system prompt and tools of the last request. */
+  prefix?: string
 }
 export interface SessionInfo {
   id: string
@@ -62,10 +66,25 @@ export class SessionStore {
   set(v: { model?: ModelRef; effort?: string | null }): void {
     this.write({ t: 'set', ...v })
   }
+  /** Old tool results that were replaced by a note. */
+  prune(texts: Record<string, string>): void {
+    this.write({ t: 'prune', texts })
+  }
+  prefix(hash: string): void {
+    this.write({ t: 'prefix', hash })
+  }
   turn(ms: number): void {
     this.write({ t: 'turn', ms })
   }
 }
+
+/** Replaces the text of tool results. The old messages are left alone: the screen still shows them. */
+export const replaceResults = (messages: Message[], texts: Record<string, string>): Message[] =>
+  messages.map(m =>
+    m.blocks.some(b => b.type === 'tool_result' && texts[b.id] !== undefined)
+      ? ({ ...m, blocks: m.blocks.map(b => (b.type === 'tool_result' && texts[b.id] !== undefined ? { type: b.type, id: b.id, name: b.name, text: texts[b.id]!, ...(b.isError ? { isError: true } : {}) } : b)) } as Message)
+      : m,
+  )
 
 /** Makes a history valid again: every tool call needs exactly one result right after it. */
 export function repairHistory(messages: Message[]): Message[] {
@@ -113,7 +132,9 @@ export function loadSession(file: string): LoadedSession {
     } else if (e.t === 'compact') {
       s.messages = [...e.messages]
       s.history.push({ compacted: true })
-    } else if (e.t === 'turn') s.history.push({ turnMs: e.ms })
+    } else if (e.t === 'prune') s.messages = replaceResults(s.messages, e.texts)
+    else if (e.t === 'prefix') s.prefix = e.hash
+    else if (e.t === 'turn') s.history.push({ turnMs: e.ms })
     else if (e.t === 'set') {
       if (e.model) s.model = e.model
       if (e.effort !== undefined) s.effort = e.effort

@@ -2,10 +2,10 @@ import type { Tool as McpTool } from '@modelcontextprotocol/client'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ImageBlock, JsonSchema } from '../core/types.ts'
-import { clip, defineTool, type Tool, ToolError, type ToolOutput, toolSpec } from '../tools/tool.ts'
+import { defineTool, shorten, type Tool, type ToolContext, ToolError, type ToolOutput, toolSpec } from '../tools/tool.ts'
 import type { McpManager } from './manager.ts'
 
-const MAX_TEXT = 60_000
+const MAX_TEXT = 30_000
 const part = (s: string): string => s.replace(/[^\w-]/g, '_')
 /** Vendors allow 64 characters; longer names are cut and made unique again. */
 export function toolName(server: string, tool: string): string {
@@ -14,7 +14,7 @@ export function toolName(server: string, tool: string): string {
 }
 
 type Content = { type: string; text?: string; data?: string; mimeType?: string; uri?: string; name?: string; description?: string; resource?: { uri: string; text?: string; mimeType?: string } }
-export function toOutput(r: { content?: unknown; structuredContent?: unknown; isError?: boolean | undefined }): ToolOutput {
+export function toOutput(r: { content?: unknown; structuredContent?: unknown; isError?: boolean | undefined }, ctx: Pick<ToolContext, 'keep'>): ToolOutput {
   const images: ImageBlock[] = []
   const text: string[] = []
   for (const c of (Array.isArray(r.content) ? r.content : []) as Content[]) {
@@ -25,7 +25,7 @@ export function toOutput(r: { content?: unknown; structuredContent?: unknown; is
     else text.push(`[${c.type} content that cannot be shown here]`)
   }
   if (!text.length && r.structuredContent !== undefined) text.push(JSON.stringify(r.structuredContent, null, 2))
-  return { text: clip(text.join('\n') || (images.length ? '(image)' : '(no output)'), MAX_TEXT, 'ask for less at a time'), ...(images.length ? { images } : {}), ...(r.isError ? { isError: true } : {}) }
+  return { text: shorten(text.join('\n') || (images.length ? '(image)' : '(no output)'), MAX_TEXT, ctx, 'ask for less at a time'), ...(images.length ? { images } : {}), ...(r.isError ? { isError: true } : {}) }
 }
 
 function wrap(m: McpManager, server: string, t: McpTool): Tool {
@@ -42,7 +42,7 @@ function wrap(m: McpManager, server: string, t: McpTool): Tool {
     access: () => ({ kind: 'tool', name }),
     async run(i: Record<string, unknown>, ctx) {
       try {
-        return toOutput(await m.call(server, t.name, i, ctx.signal, ctx.progress))
+        return toOutput(await m.call(server, t.name, i, ctx.signal, ctx.progress), ctx)
       } catch (e) {
         if (ctx.signal.aborted) throw e
         throw new ToolError(`${server}: ${(e as Error).message}`)

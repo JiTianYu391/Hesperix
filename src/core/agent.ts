@@ -6,14 +6,16 @@ import { type ChatRequest, clientFor } from '../providers/client.ts'
 import { classifyError, ProviderError } from '../providers/errors.ts'
 import type { ModelInfo } from '../providers/models.ts'
 import type { Endpoint } from '../providers/registry.ts'
-import { type Tool, type ToolContext, ToolError, type ToolOutput, toolSpec } from '../tools/tool.ts'
+import { type ReadMark, type Tool, type ToolContext, ToolError, type ToolOutput, toolSpec } from '../tools/tool.ts'
 import type { AgentEvent, TurnEnd, TurnResult } from './events.ts'
 import type { HookRunner } from './hooks.ts'
+import { CacheWatch, planPrune, type PrefixGate, printOf, REMOVED, sha, sum } from './cache.ts'
 import { L } from './i18n.ts'
+import { keepOutput } from './outputs.ts'
 import { COMPACT_PROMPT, summaryMessage } from './prompt.ts'
 import { scrub } from './scrub.ts'
-import type { SessionStore } from './session.ts'
-import { type AssistantMessage, type Block, type ImageBlock, type Message, reminder, textOf, type ToolCallBlock, type ToolResultBlock, toolCalls, type Usage, type UserMessage } from './types.ts'
+import { replaceResults, type SessionStore } from './session.ts'
+import { type AssistantMessage, type Block, type ImageBlock, type Message, reminder, textOf, type ToolCallBlock, type ToolResultBlock, type ToolSpec, toolCalls, type Usage, type UserMessage } from './types.ts'
 
 export interface Target {
   endpoint: Endpoint
@@ -43,18 +45,25 @@ export interface AgentOptions {
   maxSteps?: number
   /** Awaited before each model call; lets a panel pause the agent. */
   gate?(): Promise<void>
-  /** Notes to send along with the next user message, e.g. a changed permission mode. */
-  notes?(): string[]
+  /** Notes to send along with the next user message, e.g. a changed permission mode. `restart`: everything said before is gone. */
+  notes?(restart: boolean): string[]
+  /** Project whose state directory takes long outputs; differs from `root` in a worktree. */
+  stateRoot?: string
   /** Refuses calls that do not fit this agent's role; returns the reason. */
   refuse?(tool: string): string | undefined
   /** Rules granted by a skill the user trusts. */
   extraAllow?(): Rule[]
+  /** Leads all requests of one session to the same cache. */
+  cacheKey?(): string
+  /** Shared by agents whose conversations begin the same way. */
+  gatePrefix?: PrefixGate
+  /** Called with the figures of every request. */
+  spent?(t: Target, u: Usage): void
 }
 
 const RETRIES = 5
 const zero = (): Usage => ({ input: 0, output: 0 })
-export const addUsage = (a: Usage, b: Usage | undefined): Usage =>
-  b ? { input: a.input + b.input, output: a.output + b.output, cacheRead: (a.cacheRead ?? 0) + (b.cacheRead ?? 0), cacheWrite: (a.cacheWrite ?? 0) + (b.cacheWrite ?? 0) } : a
+export const addUsage = (a: Usage, b: Usage | undefined): Usage => (b ? sum(a, b) : a)
 const estimate = (m: Message): number => Math.ceil(m.blocks.reduce((n, b) => n + (b.type === 'text' || b.type === 'thinking' || b.type === 'tool_result' ? b.text.length : b.type === 'image' ? 6000 : JSON.stringify(b.input).length), 0) / 3.5)
 /** Used when nobody publishes the real size. */
 const UNKNOWN_CONTEXT = 64_000
@@ -89,6 +98,11 @@ export class Agent {
   /** Index of the first message not covered by `lastUsed`. */
   private counted = 0
   private readonly seen = new Map<string, number>()
+  private readonly reads = new Map<string, ReadMark[]>()
+  readonly cache = new CacheWatch()
+  /** Fingerprint of system prompt and tools the stored history was made with. */
+  private prefix: string | undefined
+  private resumed = false
   private readonly queue: UserMessage[] = []
   private repeat = { key: '', n: 0 }
 
@@ -105,8 +119,12 @@ export class Agent {
     return this.lastUsed || undefined
   }
 
-  load(messages: Message[]): void {
+  load(messages: Message[], prefix?: string): void {
     this.messages = messages
+    this.reads.clear()
+    this.cache.expectMiss()
+    this.prefix = prefix
+    this.resumed = messages.length > 0
     this.lastUsed = 0
     this.counted = 0
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -151,7 +169,7 @@ export class Agent {
       return result
     }
     try {
-      const notes = (this.o.notes?.() ?? []).map(reminder)
+      const notes = (this.o.notes?.(false) ?? []).map(reminder)
       if (this.o.hooks) {
         const h = await this.o.hooks.userPromptSubmit(textOf(input), signal)
         if (h.block !== undefined) {
@@ -167,6 +185,7 @@ export class Agent {
       let overflow = false
       let stopHooks = 0
       for (;;) {
+        this.prune(usage.input > 0 ? 0 : 1)
         await this.o.gate?.()
         if (signal.aborted) return finish('aborted')
         if (steps >= (this.o.maxSteps ?? Number.POSITIVE_INFINITY)) {
@@ -272,20 +291,34 @@ export class Agent {
   private async request(messages: Message[], signal: AbortSignal, quiet = false): Promise<AssistantMessage> {
     const t = this.o.target()
     const client = await clientFor(t.endpoint)
+    const tools = this.o.tools().map(toolSpec)
+    const minutes = t.endpoint.adapter.cacheMinutes ?? 5
+    messages = this.settlePrefix(messages, tools)
     const idleMs = Number(env('IDLE_TIMEOUT_MS')) || (t.endpoint.keyless ? 900_000 : 300_000)
     const base = Number(env('RETRY_BASE_MS')) || 1000
     for (let attempt = 1; ; attempt++) {
       let partial = ''
+      let started = () => {}
       const idle = new AbortController()
       let timer = setTimeout(() => idle.abort(), idleMs)
       try {
+        if (messages.length === 1 && this.o.gatePrefix) started = await this.o.gatePrefix.enter(`${t.endpoint.id}/${t.model.id}/${t.effort ?? ''}/${this.prefix}`, minutes, signal)
         if (!quiet) this.o.emit({ type: 'request', ...(t.effort ? { effort: t.effort } : {}) })
-        const req: ChatRequest = { endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools: this.o.tools().map(toolSpec), effort: t.effort, signal: AbortSignal.any([signal, idle.signal]) }
+        const req: ChatRequest = { endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools, effort: t.effort, signal: AbortSignal.any([signal, idle.signal]), ...(this.o.cacheKey ? { cacheKey: this.o.cacheKey() } : {}) }
         const names = new Map<string, { name: string; chars: number }>()
         for await (const ev of client.stream(req)) {
           clearTimeout(timer)
           timer = setTimeout(() => idle.abort(), idleMs)
-          if (ev.type === 'done') return ev.message
+          if (ev.type !== 'usage') started()
+          if (ev.type === 'done') {
+            const u = ev.message.usage
+            if (u) {
+              this.o.spent?.(t, u)
+              const drop = this.cache.record(printOf(req), u, minutes)
+              if (drop && !this.o.name) this.o.emit({ type: 'notice', level: 'info', text: drop.text })
+            }
+            return ev.message
+          }
           if (ev.type === 'text') partial += ev.delta
           if (quiet) continue
           if (ev.type === 'tool_start') {
@@ -308,8 +341,48 @@ export class Agent {
         if (signal.aborted) throw new Interrupted('')
       } finally {
         clearTimeout(timer)
+        started()
       }
     }
+  }
+
+  /**
+   * Remembers which system prompt and tools the history belongs to. Signed
+   * thinking is valid only together with them, so a session resumed under other
+   * ones goes on without the old thinking.
+   */
+  private settlePrefix(messages: Message[], tools: ToolSpec[]): Message[] {
+    const hash = sha(this.o.system + JSON.stringify(tools))
+    if (this.resumed && this.prefix && this.prefix !== hash) {
+      const bare = new Map(this.messages.map(m => [m, m.role === 'assistant' && m.raw ? (({ raw: _, ...rest }) => rest)(m) : m]))
+      this.messages = this.messages.map(m => bare.get(m)!)
+      messages = messages.map(m => bare.get(m) ?? m)
+    }
+    this.resumed = false
+    if (this.prefix !== hash) this.o.store?.prefix(hash)
+    this.prefix = hash
+    return messages
+  }
+
+  /** Takes old tool results out of the history when that costs less than keeping them. */
+  private prune(turnStart: number): void {
+    const t = this.o.target()
+    const idle = Date.now() - (this.cache.lastAt ?? 0)
+    // What has run for long tends to go on for as long again.
+    const plan = planPrune(this.messages, { price: t.model.price, further: Math.min(60, Math.max(3, this.cache.requests)), cold: turnStart === 1 && idle > (t.endpoint.adapter.cacheMinutes ?? 5) * 60_000 })
+    if (!plan) return
+    const texts: Record<string, string> = {}
+    for (const m of this.messages)
+      for (const b of m.blocks) {
+        if (b.type !== 'tool_result' || !plan.ids.includes(b.id)) continue
+        const file = b.name === 'read' ? undefined : keepOutput(this.o.stateRoot ?? this.o.root, b.id, b.text)
+        texts[b.id] = `${REMOVED} ${b.name === 'read' ? 'Read the file again if you need it.' : file ? `Its full text is in ${file}.` : 'Run the call again if you need it.'}]`
+      }
+    this.messages = replaceResults(this.messages, texts)
+    this.o.store?.prune(texts)
+    for (const [f, marks] of this.reads) this.reads.set(f, marks.filter(r => texts[r.id] === undefined))
+    this.lastUsed = Math.max(0, this.lastUsed - plan.removed)
+    this.cache.expectMiss()
   }
 
   /** Replaces the conversation with a summary written by the model. */
@@ -339,7 +412,9 @@ export class Agent {
     const last = this.messages.findLast(m => m.role === 'user' && (m.origin ?? 'user') === 'user')
     const next = summaryMessage(summary, last ? textOf(last) : '', this.running)
     this.clear()
+    next.blocks.push(...(this.o.notes?.(true) ?? []).map(reminder))
     this.messages = [next]
+    this.cache.expectMiss()
     this.o.store?.compact(this.messages)
     this.o.emit({ type: 'compact_end', ok: true, summary })
     return true
@@ -465,7 +540,7 @@ export class Agent {
       }
       if (a.type === 'always' && always) permissions.remember(always.rule)
     }
-    const ctx: ToolContext = { cwd, root, signal, callId: c.id, seen: this.seen, progress: text => this.o.emit({ type: 'tool_progress', id: c.id, text }) }
+    const ctx: ToolContext = { cwd, root, signal, callId: c.id, seen: this.seen, reads: this.reads, keep: text => keepOutput(this.o.stateRoot ?? root, c.id, text), progress: text => this.o.emit({ type: 'tool_progress', id: c.id, text }) }
     let out: ToolOutput
     try {
       out = await tool.run(input, ctx)

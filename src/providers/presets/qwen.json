@@ -142,7 +142,8 @@
   "docs": [
     "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope",
     "https://help.aliyun.com/zh/model-studio/regions",
-    "https://help.aliyun.com/zh/model-studio/coding-plan"
+    "https://help.aliyun.com/zh/model-studio/coding-plan",
+    "https://help.aliyun.com/zh/model-studio/context-cache"
   ],
   "modelsDev": [
     "alibaba-cn"

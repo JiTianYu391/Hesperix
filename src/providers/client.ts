@@ -11,6 +11,8 @@ export interface ChatRequest {
   /** A level from the model's list, 'off' to disable thinking, or undefined for the vendor default. */
   effort?: string | undefined
   maxTokens?: number
+  /** Random ID of the conversation; says nothing about the user. */
+  cacheKey?: string
   signal?: AbortSignal
 }
 

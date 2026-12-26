@@ -60,15 +60,19 @@ function gitSummary(cwd: string): string {
   return `Branch: ${branch}\nUncommitted changes: ${status.length ? `${status.length} files\n${status.slice(0, 15).join('\n')}${status.length > 15 ? '\n…' : ''}` : 'none'}${log ? `\nRecent commits:\n${log}` : ''}`
 }
 
+export function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+/** What changes from hour to hour. Sent with the first message, so the system prompt stays the same between conversations. */
+export const situation = (c: Pick<PromptContext, 'cwd' | 'isGit'>): string => `Today is ${today()}.${c.isGit ? ` State of the git repository now (it will change as you work):\n${gitSummary(c.cwd)}` : ''}`
+
 export function environment(c: PromptContext): string {
-  const today = new Date()
-  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   return `# Environment
 Working directory: ${c.cwd}${c.root === c.cwd ? '' : `\nWorkspace root: ${c.root}`}
 Files can only be changed inside the workspace.
 Platform: ${process.platform} (${os.release()}), shell: ${findShell().name}
-Date when this conversation started: ${date}
-Git repository: ${c.isGit ? 'yes' : 'no'}${c.isGit ? `\nState at the start (it may have changed since):\n${gitSummary(c.cwd)}` : ''}`
+Git repository: ${c.isGit ? 'yes' : 'no'}`
 }
 
 /** What stays the same for every directory and every hour. */

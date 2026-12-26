@@ -30,6 +30,9 @@
           "thinking": {
             "type": "disabled"
           }
+        },
+        "cacheKey": {
+          "body": "prompt_cache_key"
         }
       }
     },
@@ -61,7 +64,8 @@
   },
   "docs": [
     "https://docs.volcengine.com/docs/82379/1330626",
-    "https://docs.volcengine.com/docs/82379/1928261"
+    "https://docs.volcengine.com/docs/82379/1928261",
+    "https://www.volcengine.com/docs/82379/1398933"
   ],
   "modelsDev": [
     "volcengine"

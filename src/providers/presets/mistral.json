@@ -17,7 +17,10 @@
       "baseURL": "https://api.mistral.ai/v1",
       "adapter": {
         "effortParam": "reasoning_effort",
-        "streamUsage": false
+        "streamUsage": false,
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        }
       },
       "models": {
         "path": "/models"
@@ -27,7 +30,8 @@
   "keyUrl": "https://console.mistral.ai/",
   "docs": [
     "https://docs.mistral.ai/api/endpoint/models",
-    "https://docs.mistral.ai/inference/conversations/reasoning"
+    "https://docs.mistral.ai/inference/conversations/reasoning",
+    "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching"
   ],
   "modelsDev": [
     "mistral"

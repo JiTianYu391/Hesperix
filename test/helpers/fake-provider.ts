@@ -6,7 +6,7 @@ export interface Reply {
   thinking?: string
   text?: string
   calls?: { name: string; input: unknown; raw?: string }[]
-  usage?: { input: number; output: number }
+  usage?: { input: number; output: number; cached?: number }
   /** HTTP error instead of a reply. */
   status?: number
   body?: string
@@ -90,7 +90,7 @@ export async function startFake(script: Script = [], models: unknown[] = [{ id: 
 function anthropicEvents(r: Reply, req: SeenRequest, n: number): string[] {
   const out: string[] = []
   const ev = (type: string, data: object) => out.push(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
-  const usage = r.usage ?? { input: 100, output: 20 }
+  const usage: NonNullable<Reply['usage']> = r.usage ?? { input: 100, output: 20 }
   ev('message_start', { message: { id: `msg_${n}`, type: 'message', role: 'assistant', model: req.body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input, output_tokens: 1 } } })
   let i = 0
   const block = (start: object, deltas: object[]) => {
@@ -109,7 +109,7 @@ function anthropicEvents(r: Reply, req: SeenRequest, n: number): string[] {
 
 function openaiEvents(r: Reply, req: SeenRequest, n: number): string[] {
   const out: string[] = []
-  const usage = r.usage ?? { input: 100, output: 20 }
+  const usage: NonNullable<Reply['usage']> = r.usage ?? { input: 100, output: 20 }
   const ev = (delta: object, finish: string | null = null) => out.push(`data: ${JSON.stringify({ id: `c${n}`, object: 'chat.completion.chunk', created: 0, model: req.body.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`)
   ev({ role: 'assistant', content: '' })
   for (const t of chunks(r.thinking ?? '')) ev({ reasoning_content: t })
@@ -120,7 +120,7 @@ function openaiEvents(r: Reply, req: SeenRequest, n: number): string[] {
   })
   if (r.cut) return out
   ev({}, r.stop ?? (r.calls?.length ? 'tool_calls' : 'stop'))
-  out.push(`data: ${JSON.stringify({ id: `c${n}`, object: 'chat.completion.chunk', created: 0, model: req.body.model, choices: [], usage: { prompt_tokens: usage.input, completion_tokens: usage.output, total_tokens: usage.input + usage.output } })}\n\n`)
+  out.push(`data: ${JSON.stringify({ id: `c${n}`, object: 'chat.completion.chunk', created: 0, model: req.body.model, choices: [], usage: { prompt_tokens: usage.input, completion_tokens: usage.output, total_tokens: usage.input + usage.output, ...(usage.cached === undefined ? {} : { prompt_tokens_details: { cached_tokens: usage.cached } }) } })}\n\n`)
   out.push('data: [DONE]\n\n')
   return out
 }

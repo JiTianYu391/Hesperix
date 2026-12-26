@@ -21,6 +21,8 @@ export interface ModelOverride {
   effort?: { levels: string[]; default?: string; canDisable?: boolean }
   context?: number
   maxOutput?: number
+  /** USD per million tokens, for vendors that publish none. */
+  price?: { input: number; output: number; cacheRead?: number; cacheWrite?: number }
 }
 export type SearchProvider = 'auto' | 'tavily' | 'brave' | 'exa' | 'zhipu' | 'kimi' | 'vendor' | 'off'
 

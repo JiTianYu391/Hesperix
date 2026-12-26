@@ -250,10 +250,14 @@ export class PermissionDialog {
 export class SliderDialog {
   readonly kind = 'slider'
   readonly slider: Slider
+  /** Where the knob stood at first, and what moving it costs. */
+  readonly first: number
+  cost: string | undefined
   readonly done: (confirmed: boolean) => void
   readonly select: (i: number) => void
   constructor(slider: Slider, select: (i: number) => void, done: (confirmed: boolean) => void) {
     this.slider = slider
+    this.first = slider.index
     this.select = select
     this.done = done
   }

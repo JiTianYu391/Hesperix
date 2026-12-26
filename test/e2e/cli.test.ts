@@ -56,7 +56,7 @@ describe('hesperix -p', () => {
   it('continues the last session', async () => {
     await cli(['-p', 'first'], s)
     await cli(['-p', 'second', '--continue'], s)
-    expect(fake.requests[1]!.body.messages.map((m: any) => m.content)).toEqual([expect.any(String), 'first', 'done', 'second'])
+    expect(fake.requests[1]!.body.messages.map((m: any) => m.content.split('\n\n<reminder>')[0])).toEqual([expect.any(String), 'first', 'done', 'second'])
   })
 })
 

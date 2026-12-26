@@ -44,6 +44,20 @@ export function toAnthropicMessages(messages: Message[], key: string): Anthropic
   return out
 }
 
+const MARK = { type: 'ephemeral' as const }
+/**
+ * Breakpoints: tools and system prompt (shared by sub-agents and new sessions),
+ * the end of the previous request, and through the top-level field the end of
+ * this one. The vendor looks back over 20 positions only, so without the middle
+ * mark a step that adds more than that would find nothing.
+ */
+function marked(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const users = messages.filter(m => m.role === 'user')
+  const last = (users.at(-2)?.content as Anthropic.ContentBlockParam[] | undefined)?.at(-1)
+  if (last && last.type !== 'thinking' && last.type !== 'redacted_thinking') (last as Anthropic.TextBlockParam).cache_control = MARK
+  return messages
+}
+
 export function buildAnthropicBody(req: ChatRequest): Anthropic.MessageCreateParamsStreaming {
   const { endpoint: e, model, effort } = req
   const a = e.adapter
@@ -51,6 +65,7 @@ export function buildAnthropicBody(req: ChatRequest): Anthropic.MessageCreatePar
   const types = model.thinkingTypes
   const mode = types ? (types.includes('adaptive') ? 'adaptive' : types.includes('enabled') ? 'enabled' : 'omit') : (a.thinking ?? 'omit')
   let thinking: unknown
+  const messages = toAnthropicMessages(req.messages, endpointKey(e))
   if (effort === 'off') thinking = { type: 'disabled' }
   else if (mode === 'adaptive') thinking = { type: 'adaptive', ...(a.thinkingDisplay ? { display: 'summarized' } : {}) }
   // A budget is mandatory only where the vendor itself declares the older "enabled" mode.
@@ -59,21 +74,22 @@ export function buildAnthropicBody(req: ChatRequest): Anthropic.MessageCreatePar
     model: model.id,
     max_tokens: max,
     stream: true,
-    system: req.system,
-    messages: toAnthropicMessages(req.messages, endpointKey(e)),
+    system: a.cacheControl ? [{ type: 'text', text: req.system, cache_control: MARK }] : req.system,
+    messages: a.cacheControl ? marked(messages) : messages,
     ...(req.tools.length
       ? { tools: req.tools.map(t => ({ name: t.name, description: t.description, input_schema: t.schema as Anthropic.Tool.InputSchema, ...(a.eagerToolInput ? { eager_input_streaming: true } : {}) })) }
       : {}),
     ...(thinking ? { thinking: thinking as Anthropic.ThinkingConfigParam } : {}),
     ...(effort && effort !== 'off' ? { output_config: { effort: effort as 'high' } } : {}),
-    ...(a.cacheControl ? { cache_control: { type: 'ephemeral' as const } } : {}),
+    ...(a.cacheControl ? { cache_control: MARK } : {}),
   }
 }
 
 function usageOf(u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }): Usage {
-  const read = u.cache_read_input_tokens ?? 0
+  const read = u.cache_read_input_tokens ?? undefined
   const write = u.cache_creation_input_tokens ?? 0
-  return { input: (u.input_tokens ?? 0) + read + write, output: u.output_tokens ?? 0, ...(read ? { cacheRead: read } : {}), ...(write ? { cacheWrite: write } : {}) }
+  // Zero is a figure, absent means the vendor does not say.
+  return { input: (u.input_tokens ?? 0) + (read ?? 0) + write, output: u.output_tokens ?? 0, ...(read !== undefined ? { cacheRead: read } : {}), ...(write ? { cacheWrite: write } : {}) }
 }
 
 async function* stream(req: ChatRequest): AsyncIterable<StreamEvent> {

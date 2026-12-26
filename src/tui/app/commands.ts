@@ -42,14 +42,17 @@ export function builtinCommands(ui: UI): Command[] {
       if (!i) throw new Error(L('先选择一个模型', 'Choose a model first'))
       const all = [...(i.effort?.levels ?? []), ...(i.effort?.canDisable ? ['off'] : []), 'default']
       if (!all.includes(a)) throw new Error(L(`${i.label} 可用的档位：${all.join('、')}、${BRAND.mode.name}`, `Levels of ${i.label}: ${all.join(', ')}, ${BRAND.mode.name}`))
+      const cost = rt.switchCost()
       ui.setSupercode(false)
       rt.setEffort(a === 'default' ? undefined : a)
-      ui.say(L(`思考强度：${a}`, `Effort: ${a}`))
+      ui.say(`${L(`思考强度：${a}`, `Effort: ${a}`)}${cost ? ` · ${cost}` : ''}`)
     }, { args: L('[档位]', '[level]') }),
     add(BRAND.mode.name, L('多 Agent 编排模式', 'multi-agent orchestration'), a => {
       if (a && a !== 'on' && a !== 'off') throw new Error(`/${BRAND.mode.name} [on|off]`)
       const on = a ? a === 'on' : !rt.supercode
+      const cost = on === rt.supercode ? undefined : rt.switchCost()
       ui.setSupercode(on)
+      if (cost) ui.notice('info', cost)
       ui.say(on ? L(`${BRAND.mode.name} 已开启，实际强度 ${rt.effectiveEffort() ?? '默认'}`, `${BRAND.mode.name} is on, effort ${rt.effectiveEffort() ?? 'default'}`) : L(`${BRAND.mode.name} 已关闭`, `${BRAND.mode.name} is off`))
     }, { args: '[on|off]' }),
     add('resume', L('恢复以前的会话', 'resume an earlier session'), () => resumeSession(ui)),
@@ -67,6 +70,7 @@ export function builtinCommands(ui: UI): Command[] {
         return null
       })
     }, { args: L('[重点]', '[focus]') }),
+    add('usage', L('token、缓存命中率和花费', 'tokens, cache hit rate and cost'), async () => ui.print((await import('../../core/usage-text.ts')).usageText(rt)), { busy: true }),
     add('clear', L('开始新对话', 'start a new conversation'), () => ui.clear()),
     add('config', L('设置', 'settings'), () => configure(ui)),
     add('exit', L('退出', 'quit'), () => ui.o.onExit(0), { busy: true }),

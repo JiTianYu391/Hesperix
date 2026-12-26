@@ -130,7 +130,7 @@ export async function chooseModel(ui: UI, only?: string): Promise<boolean> {
       })
   }
   const p = ui.pick({
-    title: L('选择模型', 'Choose a model'), items: items(), filter: true, note: L('右侧是上下文长度', 'Right column: context size'),
+    title: L('选择模型', 'Choose a model'), items: items(), filter: true, note: ui.rt.switchCost() ?? L('右侧是上下文长度', 'Right column: context size'),
     keys: [
       { key: 'ctrl+r', label: L('Ctrl+R 刷新', 'Ctrl+R refresh'), run: () => {
         for (const e of eps) lists.set(e.id, null)

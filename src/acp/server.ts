@@ -262,6 +262,8 @@ class Session {
     if (typeof value !== 'string') throw RequestError.invalidParams({ [id]: value })
     if (id === 'mode') this.setMode(value)
     else if (id === 'model') {
+      const cost = this.rt.switchCost()
+      if (cost) this.note(cost)
       const i = value.indexOf('/')
       const { notice } = await this.rt.selectModel({ provider: value.slice(0, i), id: value.slice(i + 1) }, { remember: false }).catch((e: Error) => {
         throw RequestError.invalidParams({ model: value }, e.message)
@@ -270,6 +272,8 @@ class Session {
     } else if (id === 'effort') {
       const e = this.rt.selected?.info.effort
       if (!['auto', 'supercode', ...(e?.levels ?? []), ...(e?.canDisable ? ['off'] : [])].includes(value)) throw RequestError.invalidParams({ effort: value })
+      const cost = this.rt.switchCost()
+      if (cost) this.note(cost)
       this.rt.setSupercode(value === 'supercode')
       if (value !== 'supercode') this.rt.setEffort(value === 'auto' ? undefined : value, { remember: false })
     } else throw RequestError.invalidParams({ configId: id })

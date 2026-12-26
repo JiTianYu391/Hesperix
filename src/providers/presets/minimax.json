@@ -76,7 +76,8 @@
     "https://platform.minimax.cn/docs/api-reference/text-anthropic-api",
     "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
     "https://platform.minimax.io/docs/api-reference/models/anthropic/list-models",
-    "https://platform.minimax.io/docs/m-plan/quickstart"
+    "https://platform.minimax.io/docs/m-plan/quickstart",
+    "https://platform.minimax.io/docs/api-reference/text-prompt-caching"
   ],
   "modelsDev": [
     "minimax-cn"

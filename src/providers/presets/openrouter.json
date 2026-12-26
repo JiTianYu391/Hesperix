@@ -25,7 +25,12 @@
           "reasoning": {
             "enabled": false
           }
-        }
+        },
+        "cacheControl": true,
+        "cacheKey": {
+          "body": "session_id"
+        },
+        "cacheMinutes": 5
       },
       "models": {
         "path": "/models"
@@ -35,7 +40,8 @@
   "keyUrl": "https://openrouter.ai/settings/keys",
   "docs": [
     "https://openrouter.ai/docs/quickstart",
-    "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens"
+    "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens",
+    "https://openrouter.ai/docs/guides/best-practices/prompt-caching"
   ],
   "modelsDev": [
     "openrouter"

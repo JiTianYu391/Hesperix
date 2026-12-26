@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { L } from '../core/i18n.ts'
 import { displayPath, expandPath } from '../permission/paths.ts'
 import { run } from './process.ts'
-import { clip, defineTool, ToolError } from './tool.ts'
+import { defineTool, shorten, ToolError } from './tool.ts'
 
 let rg: string | undefined
 export async function ripgrep(): Promise<string> {
@@ -113,7 +113,7 @@ export const grepTool = defineTool({
     const limit = i.limit ?? 200
     const n = lines.length
     return {
-      text: n ? clip(lines.slice(0, limit).join('\n'), 30_000, 'narrow the search') + (n > limit ? `\n[… ${n - limit} more lines; narrow the search or raise limit]` : '') : 'No matches',
+      text: n ? shorten(lines.slice(0, limit).join('\n'), 16_000, ctx, 'narrow the search') + (n > limit ? `\n[… ${n - limit} more lines; narrow the search or raise limit]` : '') : 'No matches',
       display: { kind: 'summary', text: mode === 'content' ? L(`${n} 行匹配`, `${n} lines`) : L(`${n} 个文件`, `${n} files`) },
     }
   },

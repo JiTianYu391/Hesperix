@@ -26,9 +26,11 @@ import { orchestrateTool, verdictTool } from '../supercode/tool.ts'
 import path from 'node:path'
 import { findShell, plain, run } from '../tools/process.ts'
 import { clip } from '../tools/tool.ts'
+import { Ledger, money, PrefixGate, ratesFor } from './cache.ts'
+import { outputsDir } from './outputs.ts'
 import { mentionsOf, withMentions } from './mentions.ts'
 import { L } from './i18n.ts'
-import { EXPLORE_PROMPT, environment, platformNote, projectInstructions, GENERAL_PROMPT, mcpNote, MODE_NOTES, systemPrompt } from './prompt.ts'
+import { EXPLORE_PROMPT, environment, situation, today, platformNote, projectInstructions, GENERAL_PROMPT, mcpNote, MODE_NOTES, systemPrompt } from './prompt.ts'
 import { listSessions, loadSession, type LoadedSession, SessionStore } from './session.ts'
 import { runSubAgent, startSubAgent, type SubAgentHost } from './subagent.ts'
 import { Semaphore, TaskRegistry } from './tasks.ts'
@@ -94,6 +96,10 @@ export class Runtime {
   readonly ws: Workspace
   readonly permissions: PermissionEngine
   readonly tasks = new TaskRegistry()
+  readonly ledger = new Ledger()
+  private readonly gatePrefix = new PrefixGate()
+  /** Date the model was last told, with the state of the repository. */
+  private lastDay = ''
   readonly o: RuntimeOptions
   config: Config
   selected: Selected | undefined
@@ -136,6 +142,7 @@ export class Runtime {
     this.permissions = new PermissionEngine({ root: this.ws.root, cwd: this.ws.cwd, mode: o.mode ?? 'default' })
     this.permissions.addRules(this.config.permissions ?? {}, L('用户配置', 'user settings'), this.ws.root)
     this.permissions.addRules({ allow: o.allow ?? [] }, '--allow', this.ws.root)
+    this.permissions.readRoots.push(outputsDir(this.ws.root))
     this.lastMode = 'default'
     this.search = webSearchTool({
       config: () => this.config,
@@ -219,6 +226,20 @@ export class Runtime {
   /** The level that is really sent. The word "supercode" never leaves the program. */
   effectiveEffort(): string | undefined {
     return this.orchestrating ? supercodeEffort(this.selected?.info.effort) : this.effort
+  }
+
+  /** What switching the model or the level costs while the vendor still holds this conversation in its cache. */
+  switchCost(to?: ModelInfo): string | undefined {
+    const { cache, contextReported: tokens } = this.agent
+    const s = this.selected
+    const n = cache.newest
+    if (!s || !n || !tokens || tokens < 4000 || !cache.lastAt || !(n.cacheRead || n.cacheWrite)) return undefined
+    if (Date.now() - cache.lastAt > (s.endpoint.adapter.cacheMinutes ?? 5) * 60_000) return undefined
+    const from = s.info.price && ratesFor(s.info.price, tokens)
+    const next = to ? to.price && ratesFor(to.price, tokens) : from
+    const extra = from && next ? (tokens * (Math.max(next.input, next.write) - from.read)) / 1e6 : undefined
+    const k = `${Math.round(tokens / 1000)}k`
+    return L(`缓存还热：切换后约 ${k} tokens 要按未命中重算${extra && extra > 0 ? `，约多花 ${money(extra)}` : ''}`, `The cache is still warm: after a switch about ${k} tokens are computed again${extra && extra > 0 ? `, roughly ${money(extra)} extra` : ''}`)
   }
 
   target(): Target {
@@ -451,7 +472,7 @@ export class Runtime {
     ]
   }
   subAgentHost(): SubAgentHost {
-    return { cwd: this.ws.cwd, root: this.ws.root, target: () => this.target(), permissions: this.permissions, ask: this.o.ask, tasks: this.tasks, ...(this.hooks ? { hooks: this.hooks } : {}) }
+    return { cwd: this.ws.cwd, root: this.ws.root, target: () => this.target(), permissions: this.permissions, ask: this.o.ask, tasks: this.tasks, cacheKey: () => this.store.id, gatePrefix: this.gatePrefix, spent: (t, u) => this.ledger.add(t.endpoint.id, t.model.id, t.model.price, u), ...(this.hooks ? { hooks: this.hooks } : {}) }
   }
   private async spawn(type: string, name: string, prompt: string, signal: AbortSignal, onEvent: (e: AgentEvent) => void): Promise<TurnResult> {
     const def = this.eco?.agents.get(type)
@@ -463,7 +484,7 @@ export class Runtime {
       runSubAgent(
         { ...this.subAgentHost(), extraAllow: () => rules },
         {
-          name, prompt, signal, onEvent,
+          name, prompt, signal, onEvent, notes: [situation(this.ws)],
           system: `${explore ? EXPLORE_PROMPT : GENERAL_PROMPT}${def ? `\n\n# Your role\n${def.prompt}${this.preload(def)}` : ''}\n\n${environment(this.ws)}${explore ? '' : projectInstructions(this.instructions())}`,
           tools: explore ? [...this.readOnlyTools().filter(t => t.name !== 'skill'), ...this.skillTool(rules)] : this.toolsOf(def, rules),
           ...(explore || def?.plan ? { mode: 'plan' as const } : {}),
@@ -655,11 +676,14 @@ export class Runtime {
       extraAllow: () => this.skillRules,
       store: this.store,
       autoCompact: this.config.autoCompact !== false,
-      notes: () => this.notes(),
+      notes: restart => this.notes(restart),
+      cacheKey: () => this.store.id,
+      spent: (t, u) => this.ledger.add(t.endpoint.id, t.model.id, t.model.price, u),
     })
     this.lastMode = 'default'
+    this.lastDay = ''
     this.lastSuper = 'off'
-    if (from) this.agent.load(from.messages)
+    if (from) this.agent.load(from.messages, from.prefix)
     if (this.selected) this.store.set({ model: this.selected.ref })
   }
   sessions() {
@@ -672,8 +696,15 @@ export class Runtime {
   }
 
   /** Told to the model once, with the next message, so the system prompt can stay unchanged. */
-  private notes(): string[] {
+  private notes(restart: boolean): string[] {
     const out: string[] = []
+    if (restart) {
+      this.lastMode = 'default'
+      this.lastSuper = 'off'
+      this.lastDay = ''
+    }
+    if (this.lastDay !== today()) out.push(this.lastDay ? `The date is now ${today()}.` : situation(this.ws))
+    this.lastDay = today()
     if (this.permissions.mode !== this.lastMode) out.push(MODE_NOTES[this.permissions.mode])
     this.lastMode = this.permissions.mode
     const now = this.supercode ? 'on' : this.once ? 'once' : 'off'

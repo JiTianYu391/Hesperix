@@ -19,7 +19,8 @@
         "thinking": "adaptive",
         "thinkingDisplay": true,
         "cacheControl": true,
-        "eagerToolInput": true
+        "eagerToolInput": true,
+        "cacheMinutes": 5
       },
       "search": {
         "kind": "anthropic",
@@ -36,7 +37,8 @@
   "keyUrl": "https://platform.claude.com/keys",
   "docs": [
     "https://platform.claude.com/docs/en/api/models-list",
-    "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool"
+    "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool",
+    "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
   ],
   "modelsDev": [
     "anthropic"

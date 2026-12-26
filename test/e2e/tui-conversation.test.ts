@@ -136,7 +136,7 @@ describe('input', () => {
     await p.waitFor('[Pasted #1 · 31 lines]')
     p.write('\r')
     await p.waitFor('done')
-    expect(fake.requests[0]!.body.messages.at(-1).content).toBe(`你X${'line\n'.repeat(30)}好吗\ntwo`)
+    expect(fake.requests[0]!.body.messages.at(-1).content.split('\n\n<reminder>')[0]).toBe(`你X${'line\n'.repeat(30)}好吗\ntwo`)
   })
   it('switches the permission mode by key and click', async () => {
     await open()

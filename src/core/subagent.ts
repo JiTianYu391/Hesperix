@@ -20,11 +20,13 @@ export interface SubAgentRequest {
   hooks?: AgentOptions['hooks']
   run?: string
   phase?: string
+  /** Said once, together with the task. */
+  notes?: string[]
   signal: AbortSignal
   onEvent?(e: AgentEvent): void
 }
 
-export type SubAgentHost = Pick<AgentOptions, 'cwd' | 'root' | 'target' | 'permissions' | 'ask' | 'hooks' | 'extraAllow'> & { tasks: TaskRegistry }
+export type SubAgentHost = Pick<AgentOptions, 'cwd' | 'root' | 'target' | 'permissions' | 'ask' | 'hooks' | 'extraAllow' | 'cacheKey' | 'gatePrefix' | 'spent'> & { tasks: TaskRegistry }
 
 /** Runs one sub-agent to completion under the same permissions as the main agent. */
 export const runSubAgent = (host: SubAgentHost, r: SubAgentRequest, taskId?: string): Promise<TurnResult> => startSubAgent(host, r, taskId).send(r.prompt)
@@ -37,6 +39,7 @@ export function startSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId?: s
   const signal = AbortSignal.any([r.signal, tasks.signal(id)])
   const usage = { input: 0, output: 0 }
   let steps = 0
+  const notes = [...(r.notes ?? [])]
   const log: string[] = []
   const agent = new Agent({
     cwd: r.cwd ?? host.cwd,
@@ -44,6 +47,11 @@ export function startSubAgent(host: SubAgentHost, r: SubAgentRequest, taskId?: s
     target: r.target ?? host.target,
     tools: () => r.tools,
     system: r.system,
+    stateRoot: host.root,
+    ...(host.cacheKey ? { cacheKey: host.cacheKey } : {}),
+    ...(host.gatePrefix ? { gatePrefix: host.gatePrefix } : {}),
+    ...(host.spent ? { spent: host.spent } : {}),
+    notes: restart => (restart ? (r.notes ?? []) : notes.splice(0)),
     permissions: r.permissions ?? host.permissions,
     ask: host.ask,
     ...(host.extraAllow ? { extraAllow: host.extraAllow } : {}),
