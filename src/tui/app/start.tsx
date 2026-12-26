@@ -46,6 +46,7 @@ export async function startTui(a: Args): Promise<number> {
     await ui.rt.prepare({ trustProject: a.trustProject, confirm: { trust: (root, items, rules) => askTrust(ui, root, items, rules), item: i => askItem(ui, i) } })
     if (ui.rt.mcp) ui.rt.mcp.onChange = () => ui.refreshLists()
     ui.ready = true
+    void import('../../core/update.ts').then(u => u.checkQuietly()).then(t => t && ui.notice('info', t))
     const errors = ui.rt.eco!.report.notes.filter(n => n.level === 'error').length
     if (errors) ui.notice('warn', L(`有 ${errors} 处配置无法加载，用 /doctor 查看`, `${errors} configuration entries could not be loaded; see /doctor`))
     const session = pickSession(ui.rt, a)
