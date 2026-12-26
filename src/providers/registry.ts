@@ -11,7 +11,7 @@ export interface Endpoint {
   /** Key in the user's config. */
   id: string
   name: string
-  protocol: 'openai' | 'anthropic'
+  protocol: 'openai' | 'anthropic' | 'claude-agent'
   baseURL: string
   modelsURL: string
   modelsDocumented: boolean
@@ -80,9 +80,18 @@ export function envKey(p: Preset): { name: string; value: string } | undefined {
   return undefined
 }
 
+export const endpointAddress = (e: Pick<Endpoint, 'protocol' | 'baseURL'>): string =>
+  e.protocol === 'claude-agent' ? L('本机登录', 'local login') : e.baseURL
+
+function localAgent(id: string, name = 'Claude Agent', modelsDev = ['anthropic']): Endpoint {
+  return { id, name, protocol: 'claude-agent', baseURL: 'local://claude-agent', modelsURL: '', modelsDocumented: false,
+    apiKey: undefined, keyless: true, headers: {}, adapter: {}, modelsDev }
+}
+
 export function resolveEndpoint(id: string, entry: ProviderEntry, key?: string): Endpoint {
-  const stored = key ?? loadCredentials()[id]
+  if (!entry.preset && entry.protocol === 'claude-agent') return localAgent(id, entry.name)
   if (!entry.preset) {
+    const stored = key ?? loadCredentials()[id]
     if (!entry.baseURL || !entry.protocol) throw new Error(L(`供应商 ${id} 缺少 baseURL 或 protocol`, `Provider ${id} has no baseURL or protocol`))
     const base = clean(entry.baseURL)
     const anthropic = entry.protocol === 'anthropic'
@@ -97,13 +106,14 @@ export function resolveEndpoint(id: string, entry: ProviderEntry, key?: string):
   const p = findPreset(entry.preset)
   if (!p) throw new Error(L(`没有名为 ${entry.preset} 的预设`, `No preset named ${entry.preset}`))
   const v = p.variants.find(v => v.id === entry.variant) ?? p.variants[0]!
+  if (v.protocol === 'claude-agent') return localAgent(id, p.name, v.modelsDev ?? p.modelsDev)
   const baseURL = clean(entry.baseURL ?? fillURL(v, entry.params))
   const modelsURL = new URL(v.models.url ?? `${baseURL}${v.models.path ?? '/models'}`)
   for (const [k, val] of Object.entries(v.models.query ?? {})) modelsURL.searchParams.set(k, val)
   const keyUrl = v.keyUrl ?? p.keyUrl
   return {
     id, name: p.variants.length > 1 && v !== p.variants[0] ? `${p.name} · ${pick(v.label)}` : p.name, protocol: v.protocol, baseURL, modelsURL: modelsURL.href,
-    modelsDocumented: v.models.documented !== false, apiKey: stored ?? envKey(p)?.value, keyless: !!p.keyless,
+    modelsDocumented: v.models.documented !== false, apiKey: key ?? loadCredentials()[id] ?? envKey(p)?.value, keyless: !!p.keyless,
     headers: entry.headers ?? {}, adapter: v.adapter, modelsDev: v.modelsDev ?? p.modelsDev,
     ...(v.search ? { search: v.search } : {}), ...(keyUrl ? { keyUrl } : {}),
   }
@@ -128,7 +138,7 @@ export function availableEndpoints(cfg: Config): Endpoint[] {
 
 /** Checks which local servers answer. */
 export async function detectLocal(timeoutMs = 600): Promise<Preset[]> {
-  const locals = loadPresets().presets.filter(p => p.region === 'local')
+  const locals = loadPresets().presets.filter(p => p.region === 'local' && p.variants[0]?.protocol !== 'claude-agent')
   const up = await Promise.all(
     locals.map(p =>
       fetch(resolveEndpoint(p.id, { preset: p.id }).modelsURL, { signal: AbortSignal.timeout(timeoutMs) }).then(r => r.ok, () => false),

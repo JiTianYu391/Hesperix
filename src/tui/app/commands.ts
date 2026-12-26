@@ -13,7 +13,7 @@ const KEYS = (): [string, string][] => [
   ['Enter / Shift+Enter', L('发送 / 换行（也可用 Alt+Enter、Ctrl+J 或行尾 \\）', 'send / new line (also Alt+Enter, Ctrl+J, or a trailing \\)')],
   ['Esc', L('中断；连按两次清空输入', 'interrupt; twice clears the input')],
   ['Ctrl+C', L('中断 / 清空 / 连按两次退出', 'interrupt / clear / twice to exit')],
-  ['Shift+Tab', L('切换权限模式', 'switch the permission mode')],
+  ['Shift+Tab', L('切换权限模式（bypass 无需确认）', 'switch permission mode (bypass skips confirmation)')],
   ['Ctrl+O', L('展开或收起最近的思考或工具结果', 'expand or collapse the latest thought or tool result')],
   ['PageUp / PageDown · Shift+↑↓', L('滚动对话', 'scroll the conversation')],
   ['Ctrl+Home / Ctrl+End', L('到顶部 / 回到底部', 'top / bottom')],
@@ -27,7 +27,7 @@ export function builtinCommands(ui: UI): Command[] {
   const { rt } = ui
   const add = (name: string, description: string, f: Command['run'], o: Partial<Command> = {}): Command => ({ name, description, run: f, ...o })
   return [
-    add('help', L('命令和按键', 'commands and keys'), () => ui.print(`## ${L('命令', 'Commands')}\n${ui.commands.map(c => `- \`/${c.name}${c.args ? ` ${c.args}` : ''}\` — ${c.description}`).join('\n')}\n\n## ${L('按键', 'Keys')}\n${KEYS().map(([k, d]) => `- **${k}** — ${d}`).join('\n')}\n\n${L('鼠标：点击展开、选择和定位光标，拖动选中文字并自动复制，滚轮滚动。按住 Shift（iTerm2 为 Option）可使用终端自己的选择。', 'Mouse: click to expand, choose and place the cursor, drag to select and copy, wheel to scroll. Hold Shift (Option in iTerm2) for the terminal\'s own selection.')}`), { busy: true }),
+    add('help', L('命令和按键', 'commands and keys'), () => ui.print(`## ${L('命令', 'Commands')}\n${ui.commands.map(c => `- \`/${c.name}${c.args ? ` ${c.args}` : ''}\` — ${c.description}`).join('\n')}\n\n## ${L('按键', 'Keys')}\n${KEYS().map(([k, d]) => `- **${k}** — ${d}`).join('\n')}\n\n${L('鼠标：点击展开、选择和定位光标，左右键拖选松开复制，右键单击复制已有选区或光标下的词，滚轮滚动。按住 Shift（iTerm2 为 Option）可使用终端自己的选择。', 'Mouse: click to expand, choose and place the cursor, drag either button to copy, right-click to copy the selection or word, wheel to scroll. Hold Shift (Option in iTerm2) for the terminal\'s own selection.')}`), { busy: true }),
     add('provider', L('管理供应商和 key', 'manage vendors and keys'), () => manageProviders(ui)),
     add('model', L('选择模型', 'choose the model'), async () => {
       if (!rt.endpoints().length) {

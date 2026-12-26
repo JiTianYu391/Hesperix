@@ -20,7 +20,7 @@ beforeAll(() => {
   symlinkSync(outside, path.join(root, 'link'))
   symlinkSync(path.join(outside, 'not-yet'), path.join(root, 'dangling'))
 })
-const engine = (rules: { allow?: string[]; ask?: string[]; deny?: string[] } = {}, mode: 'plan' | 'default' | 'accept-edits' = 'default') => {
+const engine = (rules: { allow?: string[]; ask?: string[]; deny?: string[] } = {}, mode: 'plan' | 'default' | 'accept-edits' | 'bypass' = 'default') => {
   const e = new PermissionEngine({ root, cwd: root, mode })
   e.addRules(rules, 'test', root)
   return e
@@ -190,4 +190,14 @@ describe('engine', () => {
     const r = suggestRule(read('../outside'))!
     expect(engine({ allow: [r.rule] }).check(read('../outside/secret')).type).toBe('allow')
   })
+})
+
+it('bypass skips rules and confirmations but preserves hard boundaries and plan overrides', () => {
+  const e = engine({ ask: ['Bash(*)'], deny: ['Edit'] }, 'bypass')
+  for (const a of [cmd('npm run build'), write('src/a.ts'), write('.git/config'), read('../outside/secret'), { kind: 'tool', name: 'mcp__example' } as const])
+    expect(e.check(a).type).toBe('allow')
+  expect(e.check(write('../outside/x')).type).toBe('deny')
+  expect(e.check(read('../home/.hesperix/credentials.json')).type).toBe('deny')
+  expect(e.check(write('src/a.ts'), { mode: 'plan' }).type).toBe('deny')
+  expect(e.at(root, root).mode).toBe('bypass')
 })

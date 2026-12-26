@@ -14,7 +14,7 @@ export interface ProviderEntry {
   params?: Record<string, string>
   name?: string
   baseURL?: string
-  protocol?: 'openai' | 'anthropic'
+  protocol?: 'openai' | 'anthropic' | 'claude-agent'
   headers?: Record<string, string>
 }
 export interface ModelOverride {

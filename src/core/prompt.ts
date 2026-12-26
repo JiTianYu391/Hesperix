@@ -92,6 +92,7 @@ export const mcpNote = (servers: { name: string; instructions?: string }[]): str
 export const MODE_NOTES: Record<PermissionMode, string> = {
   plan: 'The permission mode is now "plan": you can read, search and run read-only commands, but not change anything. Explore what you need, then present a concrete plan (which files, what changes, how to verify) and stop. The user will switch modes to have it carried out.',
   default: 'The permission mode is now "default": you may change files and run commands; the user is asked to confirm where needed.',
+  bypass: 'Permission mode is "bypass": tools run without confirmation. Stay within the requested scope and respect workspace boundaries.',
   'accept-edits': 'The permission mode is now "accept-edits": file changes inside the workspace are applied without asking; most commands still need confirmation.',
 }
 

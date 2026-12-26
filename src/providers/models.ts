@@ -52,6 +52,10 @@ export function authHeaders(e: Endpoint): Record<string, string> {
 
 /** Reads every page of the vendor's model list. */
 export async function fetchModelList(e: Endpoint, signal?: AbortSignal): Promise<Raw[]> {
+  if (e.protocol === 'claude-agent') {
+    const { probeClaudeAgent } = await import('./claude-agent.ts')
+    return (await probeClaudeAgent(signal)).models
+  }
   const out: Raw[] = []
   const seen = new Set<string>()
   let url: URL | undefined = new URL(e.modelsURL)
@@ -170,12 +174,12 @@ export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, 
   }
   const labels = displayNames(items.map(({ m, id }) => ({ id, name: [m.display_name, m.name].find((x): x is string => typeof x === 'string' && x.length > 0) })), aliases)
   return items.map(({ m, id }) => {
-    const dev = catalog[id] ?? catalog[id.split('/').pop()!]
+    const dev = catalog[id] ?? catalog[id.split('/').pop()!] ?? (typeof m.resolvedModel === 'string' ? catalog[m.resolvedModel] : undefined)
     const limit = obj(dev?.limit)
     const over = cfg.modelOverrides[refKey({ provider: e.id, id })] ?? {}
     const context = over.context ?? num(m.context_window, m.context_length, m.max_context_length, m.max_input_tokens, m.max_model_len, limit?.context)
     const maxOutput = over.maxOutput ?? num(m.max_output_tokens, e.protocol === 'anthropic' ? m.max_tokens : undefined, obj(m.top_provider)?.max_completion_tokens, limit?.output)
-    const effort = resolveEffort(effortFromApi(m), dev && effortFromModelsDev(dev), over.effort)
+    const effort = resolveEffort(effortFromApi(m), dev && m.supportsEffort !== false ? effortFromModelsDev(dev) : undefined, over.effort)
     const types = obj(obj(obj(m.capabilities)?.thinking)?.types)
     const tools = toolSupport(m, dev)
     const img = images(m, dev)
@@ -277,7 +281,7 @@ export interface KeyCheck {
 export async function checkEndpoint(e: Endpoint, cfg: Config, signal?: AbortSignal): Promise<KeyCheck> {
   try {
     const raw = await fetchModelList(e, signal)
-    const catalog = await loadCatalog(e.modelsDev)
+    const catalog = e.protocol === 'claude-agent' ? {} : await loadCatalog(e.modelsDev)
     return { ok: true, list: { models: describeModels(e, raw, catalog, cfg), fetchedAt: Date.now(), origin: 'api' } }
   } catch (err) {
     const error = classifyError(err)

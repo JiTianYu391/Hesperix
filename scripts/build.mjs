@@ -30,7 +30,7 @@ const result = await build({
   metafile: true,
   chunkNames: 'chunks/[name]-[hash]',
   legalComments: 'none',
-  external: ['@vscode/ripgrep', '@napi-rs/keyring'],
+  external: ['@anthropic-ai/claude-agent-sdk', '@vscode/ripgrep', '@napi-rs/keyring'],
   define: { 'process.env.NODE_ENV': '"production"', __VERSION__: JSON.stringify(pkg.version) },
   // Bundled CommonJS packages still call require() for node builtins.
   banner: { js: "import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);" },

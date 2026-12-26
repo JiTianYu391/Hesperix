@@ -4,7 +4,7 @@
 
 [English](README.md) · [兼容表](COMPATIBILITY.md) · [参与开发](CONTRIBUTING.md)
 
-> 0.1.0 早期版本。除了联网搜索和网页抓取，各功能目前只用模拟服务器测过，还没有用真实模型 API 完整测过。遇到问题请提 issue。
+> 0.1.1 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
 
 - **自带模型**：DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、火山方舟、硅基流动、Anthropic、OpenAI、Gemini、xAI、Mistral、OpenRouter，本机的 Ollama 和 LM Studio，以及任何 OpenAI 或 Anthropic 兼容接口。模型列表从厂商实时获取。
 - **复用现有配置**：直接读取 `CLAUDE.md`、`AGENTS.md`、`.claude/`、`.agents/`、`.mcp.json`、hooks、子 Agent 和插件，只读不写。
@@ -31,6 +31,8 @@ hesperix                    # 在你的项目目录里运行
 
 首次启动会引导你选择供应商、填写 key。也可以用环境变量（如 `DEEPSEEK_API_KEY`），或运行 `hesperix provider add`。key 存在 `~/.hesperix/credentials.json`，仅本人可读，不写进日志和会话文件。
 
+使用 Claude Agent 时，先在本机运行 `claude auth login`，再运行 `hesperix provider add claude-agent`。用 `hesperix provider test claude-agent` 检查连接。Claude CLI 管理登录，Hesperix 负责工具调用、权限、hooks 和会话历史。
+
 ## 使用
 
 ```sh
@@ -50,7 +52,7 @@ git diff | hesperix -p "审查这些改动" -o json
 
 常用命令：`/model` 模型，`/effort` 思考强度，`/usage` 用量，`/tasks` 子 Agent，`/mcp`、`/skills`、`/hooks` 扩展，`/resume` 恢复会话，`/compact` 压缩上下文，`/doctor` 检查配置，`/config` 设置。`/help` 列出全部。
 
-终端自带的选择功能：按住 `Shift`（iTerm2 为 `Option`）。不想让它接管鼠标，用 `--no-mouse`。
+左右键拖选后松开即可复制。右键单击复制已有选区，没有选区时复制指针下的词。使用终端自带的选择功能时按住 `Shift`（iTerm2 为 `Option`）。不想让它接管鼠标，用 `--no-mouse`。
 
 ### 权限
 
@@ -59,8 +61,11 @@ git diff | hesperix -p "审查这些改动" -o json
 | `default` | 询问 | 询问，只读命令除外 |
 | `accept-edits` | 项目内直接改 | 询问 |
 | `plan` | 不允许 | 只允许只读命令 |
+| `bypass` | 项目内直接改 | 直接执行 |
 
-任何模式都不能写项目外的文件。用规则放行或禁止：`--allow "Bash(npm test *)"`，或写进 `~/.hesperix/config.json`：
+红色 **! bypass** 标记表示跳过工具确认及权限规则，包括拒绝规则。文件工具仍限制在工作区内写入，Shell 命令没有沙箱隔离。项目信任检查和 hook 的明确拒绝仍然有效。
+
+其他模式下可以用规则放行或禁止操作，例如`--allow "Bash(npm test *)"`，或写进 `~/.hesperix/config.json`：
 
 ```json
 { "permissions": { "allow": ["Bash(npm run *)"], "deny": ["Read(.env*)"] } }

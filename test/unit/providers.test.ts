@@ -43,7 +43,7 @@ describe('presets', () => {
   it('covers every vendor in the spec', () => {
     const { presets, problems } = loadPresets()
     expect(problems).toEqual([])
-    expect(presets.map(p => p.id).sort()).toEqual(['anthropic', 'deepseek', 'gemini', 'glm', 'kimi', 'lmstudio', 'minimax', 'mistral', 'ollama', 'openai', 'openrouter', 'qwen', 'siliconflow', 'volcengine', 'xai'])
+    expect(presets.map(p => p.id).sort()).toEqual(['anthropic', 'claude-agent', 'deepseek', 'gemini', 'glm', 'kimi', 'lmstudio', 'minimax', 'mistral', 'ollama', 'openai', 'openrouter', 'qwen', 'siliconflow', 'volcengine', 'xai'])
   })
   it('fills URL parameters and refuses malformed ones', () => {
     const v = findPreset('qwen')!.variants.find(v => v.id === 'workspace')!

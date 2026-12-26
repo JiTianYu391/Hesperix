@@ -565,8 +565,8 @@ export class Runtime {
         return d.type === 'ask' && !this.o.ask ? 'Not permitted: file changes need confirmation, and nobody can be asked in this run. It has to be started with --permission-mode accept-edits or an --allow rule for edits.' : undefined
       },
       approve: async (text, signal) => {
-        if (!this.o.ask) {
-          // Without an interface, passing --supercode is the consent; the plan is still shown.
+        if (!this.o.ask || this.permissions.mode === 'bypass') {
+          // Still show the plan when running without confirmations.
           this.o.emit({ type: 'notice', level: 'info', text })
           return { ok: true }
         }

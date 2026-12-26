@@ -303,6 +303,10 @@ function Status({ ui }: { ui: UI }) {
   const hit = hitRate(rt.agent.cache.total)
   const hitText = hit === undefined ? '' : L(`缓存 ${Math.round(hit * 100)}%`, `cache ${Math.round(hit * 100)}%`)
   const mode = rt.permissions.mode
+  const cycle = click('mode', () => {
+    rt.cycleMode()
+    ui.bump()
+  })
   const modeColor = mode === 'plan' ? t.info : mode === 'accept-edits' ? t.warning : t.muted
   const w = ui.screen.width
   const dir = displayPath(rt.ws.cwd, '/nowhere')
@@ -327,6 +331,7 @@ function Status({ ui }: { ui: UI }) {
       {/* A long path gives way before the model name does. */}
       {w > 70 && <Text shrink={1000} wrap="truncate" spans={muted(dir)} />}
       <Box grow={1} />
+      {mode === 'bypass' && <Text shrink={0} spans={{ text: ' ! bypass ', style: { bg: t.error, fg: t.background, attrs: Attr.bold } }} {...cycle} />}
       {ui.toast && Date.now() < ui.toast.until ? (
         <Text shrink={0} wrap="truncate" maxWidth="70%" spans={{ text: ui.toast.text, style: { fg: t.accent } }} />
       ) : (
@@ -334,14 +339,11 @@ function Status({ ui }: { ui: UI }) {
           {rt.tasks.active > 0 && <Text shrink={0} spans={muted(L(`${rt.tasks.active} 个 Agent`, `${rt.tasks.active} agents`), 'tasks')} {...click('tasks', cmd('tasks'))} />}
           {ctxText && w > 50 && <Text shrink={0} spans={[{ text: ctxText, style: { fg: (pct ?? 0) > 80 ? t.warning : t.muted } }]} />}
           {hitText && w > 62 && <Text shrink={0} spans={muted(hitText, 'usage')} {...click('usage', cmd('usage'))} />}
-          <Text
+          {mode !== 'bypass' && <Text
             shrink={0}
             spans={{ text: mode, style: { fg: modeColor, ...(ui.hover === 'mode' ? { bg: t.hover } : {}) } }}
-            {...click('mode', () => {
-              rt.cycleMode()
-              ui.bump()
-            })}
-          />
+            {...cycle}
+          />}
         </>
       )}
     </Box>

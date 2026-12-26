@@ -106,7 +106,7 @@ export interface HookContext {
   access(tool: string, input: Record<string, unknown>): Access | undefined
 }
 
-const MODES: Record<string, string> = { plan: 'plan', default: 'default', 'accept-edits': 'acceptEdits' }
+const MODES: Record<string, string> = { plan: 'plan', default: 'default', 'accept-edits': 'acceptEdits', bypass: 'bypassPermissions' }
 
 export class Hooks implements HookRunner {
   readonly list: Hook[]
