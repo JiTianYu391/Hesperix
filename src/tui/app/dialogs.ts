@@ -26,6 +26,8 @@ export interface PickOptions<T> {
   /** Extra keys, e.g. { 'ctrl+r': refresh }. */
   keys?: { key: string; label: string; run: (item: PickItem<T> | undefined, d: PickDialog<T>) => void }[]
   initial?: number
+  /** Rebuilds the items when something outside the dialog has changed. */
+  live?: () => PickItem<T>[]
   /** Overrides what Enter does; returning false keeps the dialog open. */
   onEnter?: (item: PickItem<T>, d: PickDialog<T>) => boolean
 }
@@ -171,9 +173,19 @@ export function editKey(ed: Editor, e: KeyEvent): boolean {
   return false
 }
 
+/** Turns the permission dialog into a plain yes/no question with a scrollable text. */
+export interface Question {
+  heading: string
+  title: string
+  note?: string
+  detail: string
+  yes: string
+  no: string
+}
 export class PermissionDialog {
   readonly kind = 'permission'
   readonly req: PermissionRequest
+  readonly question: Question | undefined
   index = 0
   hover = -1
   scroll = 0
@@ -182,11 +194,15 @@ export class PermissionDialog {
   reason: Editor | null = null
   cache: { key: string; lines: Line[] } | null = null
   private done: (a: PermissionAnswer) => void
-  constructor(req: PermissionRequest, done: (a: PermissionAnswer) => void) {
-    this.req = req
+  constructor(req: PermissionRequest | Question, done: (a: PermissionAnswer) => void) {
+    if ('yes' in req) {
+      this.question = req
+      this.req = { tool: '', title: req.title, access: { kind: 'none' }, detail: req.detail, ...(req.note ? { reason: req.note } : {}) }
+    } else this.req = req
     this.done = done
   }
   get options(): { id: 'once' | 'always' | 'deny'; label: string }[] {
+    if (this.question) return [{ id: 'once', label: this.question.yes }, { id: 'deny', label: this.question.no }]
     return [
       { id: 'once', label: L('允许一次', 'Allow once') },
       ...(this.req.always ? [{ id: 'always' as const, label: L(`本项目始终允许：${this.req.always.label}`, `Always allow in this project: ${this.req.always.label}`) }] : []),
@@ -200,7 +216,7 @@ export class PermissionDialog {
     const o = this.options[i]
     if (!o) return
     this.index = i
-    if (o.id === 'deny') this.reason ??= new Editor()
+    if (o.id === 'deny' && !this.question) this.reason ??= new Editor()
     else this.done({ type: o.id })
   }
   cancel(): void {

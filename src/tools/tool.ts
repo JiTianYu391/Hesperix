@@ -39,6 +39,8 @@ export interface Tool<I = any> {
   /** May run at the same time as other parallel calls. */
   parallel?: boolean
   run(input: I, ctx: ToolContext): Promise<ToolOutput>
+  /** For a tool that only passes on to another: permissions, hooks and the interface then deal with that one. */
+  resolve?(input: I): { tool: Tool; input: Record<string, unknown> }
 }
 
 /** An expected failure: its message goes to the model as is. */

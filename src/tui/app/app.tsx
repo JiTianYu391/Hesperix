@@ -465,7 +465,7 @@ function Permission({ ui, d }: { ui: UI; d: PermissionDialog }) {
   const waiting = ui.dialogs.filter(x => x.kind === 'permission').length - 1
   const title = d.req.title.replace(/\s+/g, ' ')
   return (
-    <Box border={t.warning} shrink={0} paddingX={1} title={truncateLine([{ text: L('需要确认  ', 'Confirm  '), style: { fg: t.warning, attrs: Attr.bold } }, { text: sanitize(title), style: { fg: t.text } }], ui.screen.width - 12)}>
+    <Box border={t.warning} shrink={0} paddingX={1} title={truncateLine([{ text: d.question ? `${d.question.heading}  ` : L('需要确认  ', 'Confirm  '), style: { fg: t.warning, attrs: Attr.bold } }, { text: sanitize(title), style: { fg: t.text } }], ui.screen.width - 12)}>
       {d.req.agent ? <Text shrink={0} wrap="truncate" spans={{ text: L(`来自子 Agent：${d.req.agent}`, `From sub-agent: ${d.req.agent}`), style: { fg: t.muted } }} /> : null}
       {d.req.reason ? <Text shrink={0} spans={{ text: d.req.reason, style: { fg: t.muted } }} /> : null}
       <Canvas
@@ -505,7 +505,7 @@ function Permission({ ui, d }: { ui: UI; d: PermissionDialog }) {
           <Canvas grow={1} height={1} paint={c => void paintEditor(c, d.reason!, { placeholder: L('告诉它该怎么做；留空则停下', 'Say what to do instead; empty stops here') })} />
         </Box>
       ) : null}
-      {hint(t, `${d.reason ? L('Enter 发送 · Esc 返回', 'Enter send · Esc back') : L('1/2/3 或 ↑↓ + Enter · Esc 拒绝', '1/2/3 or ↑↓ + Enter · Esc declines')}${waiting > 0 ? L(` · 还有 ${waiting} 个待确认`, ` · ${waiting} more waiting`) : ''}`)}
+      {hint(t, `${d.reason ? L('Enter 发送 · Esc 返回', 'Enter send · Esc back') : d.question ? L('↑↓ + Enter · Esc 等于否', '↑↓ + Enter · Esc means no') : L('1/2/3 或 ↑↓ + Enter · Esc 拒绝', '1/2/3 or ↑↓ + Enter · Esc declines')}${waiting > 0 ? L(` · 还有 ${waiting} 个待确认`, ` · ${waiting} more waiting`) : ''}`)}
     </Box>
   )
 }

@@ -163,7 +163,7 @@ export class Agent {
       this.push(message)
       let cutOff = 0
       let overflow = false
-      let stopHook = false
+      let stopHooks = 0
       for (;;) {
         await this.o.gate?.()
         if (signal.aborted) return finish('aborted')
@@ -246,9 +246,9 @@ export class Agent {
           continue
         }
         if (this.o.hooks) {
-          const h = await this.o.hooks.stop(text, stopHook, signal)
-          if (h.continue && !signal.aborted) {
-            stopHook = true
+          const h = await this.o.hooks.stop(text, stopHooks > 0, signal)
+          // A hook that never lets go would keep the agent running for good.
+          if (h.continue && !signal.aborted && ++stopHooks <= 8) {
             this.push({ role: 'user', origin: 'reminder', blocks: [reminder(`A hook the user configured asks you to continue:\n${h.continue}`)] })
             continue
           }
@@ -370,9 +370,10 @@ export class Agent {
     const images: ImageBlock[] = []
     const notes: string[] = []
     let stop: TurnEnd | undefined
-    const one = async (c: ToolCallBlock): Promise<ToolResultBlock> => {
+    const one = async (asked: ToolCallBlock): Promise<ToolResultBlock> => {
       const t0 = Date.now()
-      const tool = tools.get(c.name)
+      let c = asked
+      let tool = tools.get(c.name)
       let label = tool?.label ?? c.name
       let title = ''
       let input: unknown
@@ -382,14 +383,21 @@ export class Agent {
       else {
         try {
           input = tool.parse(c.input)
+          const to = tool.resolve?.(input)
+          if (to) {
+            tool = to.tool
+            c = { ...c, name: tool.name, input: to.input }
+            label = tool.label
+            input = tool.parse(c.input)
+          }
           title = tool.title(input)
         } catch (e) {
           bad = (e as Error).message
         }
       }
       this.o.emit({ type: 'tool_start', id: c.id, name: c.name, label, title, input: c.input })
-      if (bad !== undefined) return this.end(c, { text: bad, isError: true }, 0)
-      if (signal.aborted || stop) return this.end(c, { text: signal.aborted ? 'Interrupted by the user before it ran.' : 'Not run, because the user declined an earlier call.', isError: true }, 0)
+      if (bad !== undefined) return this.end(asked, { text: bad, isError: true }, 0)
+      if (signal.aborted || stop) return this.end(asked, { text: signal.aborted ? 'Interrupted by the user before it ran.' : 'Not run, because the user declined an earlier call.', isError: true }, 0)
       try {
         const r = await this.call(tool!, input, c, signal)
         if (r.stop) stop = r.stop
@@ -398,10 +406,10 @@ export class Agent {
           if (this.o.target().model.images === false) r.out = { ...r.out, text: 'The current model does not accept images.', isError: true }
           else images.push(...r.out.images)
         }
-        return this.end(c, r.out, Date.now() - t0)
+        return this.end(asked, r.out, Date.now() - t0)
       } catch (e) {
         const text = signal.aborted ? 'Interrupted by the user.' : e instanceof ToolError ? e.message : `${c.name} failed: ${(e as Error).message}`
-        return this.end(c, { text, isError: true }, Date.now() - t0)
+        return this.end(asked, { text, isError: true }, Date.now() - t0)
       }
     }
     for (let i = 0; i < calls.length; ) {

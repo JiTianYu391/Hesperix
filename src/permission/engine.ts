@@ -125,7 +125,10 @@ export class PermissionEngine {
     }
     const ask = match('ask')[0] ?? this.commandTouches('ask', a)
     if (ask) return { type: 'ask', firm: true, reason: L(`规则要求确认：${ask.text}`, `Rule asks for confirmation: ${ask.text}`) }
-    if (a.kind === 'search' || a.kind === 'agent' || readOnly) return { type: 'allow' }
+    // A skill is text to read; whatever it leads to is checked on its own.
+    if (a.kind === 'search' || a.kind === 'agent' || readOnly || (a.kind === 'tool' && a.name.startsWith('skill:'))) return { type: 'allow' }
+    // Servers may describe their tools as harmless, but nobody has checked that.
+    if (mode === 'plan' && a.kind === 'tool') return { type: 'ask', firm: true, reason: L('计划模式下，外部工具每次都要确认', 'In plan mode, external tools are confirmed every time') }
     if (a.kind === 'read') {
       if (a.paths.every(this.readable) || match('allow', extraAllow).length) return { type: 'allow' }
       return { type: 'ask', reason: L('要读取的位置在工作区之外', 'This location is outside the workspace') }

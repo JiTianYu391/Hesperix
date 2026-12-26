@@ -2,7 +2,6 @@ import { BRAND } from '../../brand.ts'
 import type { Args } from '../../cli/args.ts'
 import { pickSession, startModel } from '../../cli/start.ts'
 import { L } from '../../core/i18n.ts'
-import { withMentions } from '../../core/mentions.ts'
 import { ModelGone } from '../../core/runtime.ts'
 import { loadConfig } from '../../core/config.ts'
 import { Screen } from '../screen.ts'
@@ -10,6 +9,7 @@ import { monochrome } from '../selection.ts'
 import { Terminal } from '../terminal.ts'
 import { App } from './app.tsx'
 import { builtinCommands, resumeSession } from './commands.ts'
+import { askItem, askTrust } from './trust.ts'
 import { UI } from './ui.ts'
 import { chooseModel, firstRun } from './wizard.ts'
 
@@ -35,7 +35,7 @@ export async function startTui(a: Args): Promise<number> {
     onExit: code => leave(code),
     ...(a.mode ? { mode: a.mode } : {}),
   })
-  ui.commands = builtinCommands(ui)
+  ui.builtins = builtinCommands(ui)
   screen.start(<App ui={ui} />)
   const idle = setInterval(() => {
     if (ui.transcript.measureSlice(6)) screen.requestFrame(50)
@@ -43,6 +43,11 @@ export async function startTui(a: Args): Promise<number> {
   idle.unref()
 
   const begin = async () => {
+    await ui.rt.prepare({ trustProject: a.trustProject, confirm: { trust: (root, items, rules) => askTrust(ui, root, items, rules), item: i => askItem(ui, i) } })
+    if (ui.rt.mcp) ui.rt.mcp.onChange = () => ui.refreshLists()
+    ui.ready = true
+    const errors = ui.rt.eco!.report.notes.filter(n => n.level === 'error').length
+    if (errors) ui.notice('warn', L(`有 ${errors} 处配置无法加载，用 /doctor 查看`, `${errors} configuration entries could not be loaded; see /doctor`))
     const session = pickSession(ui.rt, a)
     if (session) ui.showSession(session)
     try {
@@ -56,17 +61,21 @@ export async function startTui(a: Args): Promise<number> {
     if (a.resume === '') await resumeSession(ui)
     ui.bump()
     if (a.prompt.trim()) {
-      if (ui.rt.selected) await ui.turn(withMentions(a.prompt, ui.rt.ws.cwd))
+      if (ui.rt.selected) await ui.turn(await ui.rt.message(a.prompt))
       else ui.editor.set(a.prompt)
     }
   }
-  begin().catch(e => ui.notice('error', (e as Error).message))
+  begin().catch(e => {
+    ui.ready = true
+    ui.notice('error', (e as Error).message)
+  })
 
   const code = await finished
   clearInterval(idle)
   ui.interrupt()
   const id = ui.rt.agent.messages.length ? ui.rt.store.id : ''
   screen.stop()
+  await Promise.race([ui.rt.close(), new Promise(r => setTimeout(r, 1500))])
   if (crash) throw crash
   if (id) process.stdout.write(`${L('继续这次会话', 'Resume this session')}: ${BRAND.command} --resume ${id.slice(0, 8)}\n`)
   return code

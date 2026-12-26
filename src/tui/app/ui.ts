@@ -4,7 +4,6 @@ import { updateConfig } from '../../core/config.ts'
 import type { AgentEvent, TurnResult } from '../../core/events.ts'
 import { L } from '../../core/i18n.ts'
 import { findKeyword } from '../../core/keyword.ts'
-import { withMentions } from '../../core/mentions.ts'
 import { Runtime } from '../../core/runtime.ts'
 import type { LoadedSession } from '../../core/session.ts'
 import { textOf, type Usage, type UserMessage } from '../../core/types.ts'
@@ -20,7 +19,7 @@ import type { KeyEvent } from '../input.ts'
 import type { Screen } from '../screen.ts'
 import { themeFor } from '../theme.ts'
 import { type Completion, rank, type Suggestion, tokenAt } from './complete.ts'
-import { type Dialog, editKey, PermissionDialog, PickDialog, type PickOptions, PromptDialog, type PromptOptions, SliderDialog } from './dialogs.ts'
+import { type Dialog, editKey, PermissionDialog, type Question, PickDialog, type PickOptions, PromptDialog, type PromptOptions, SliderDialog } from './dialogs.ts'
 import { Editor } from './editor.ts'
 import { type Entry, entriesOf, make, type ToolEntry } from './entries.ts'
 import { Glow } from './glow.ts'
@@ -58,7 +57,9 @@ export class UI {
   readonly editor = new Editor()
   readonly glow = new Glow()
   readonly frames: string[]
-  commands: Command[] = []
+  builtins: Command[] = []
+  /** Set once the project's files are loaded. */
+  ready = false
   dialogs: Dialog[] = []
   work: WorkState | null = null
   completion: Completion | null = null
@@ -101,6 +102,24 @@ export class UI {
     this.transcript.push(this.logoEntry())
     // The first frame comes first; colouring code can wait.
     setTimeout(() => void loadHighlighter().then(() => this.bump()), 50).unref()
+  }
+
+  /** Built-in commands first; files and servers cannot replace them. */
+  get commands(): Command[] {
+    const own = new Set(this.builtins.map(c => c.name))
+    return [
+      ...this.builtins,
+      ...this.rt.customCommands().filter(c => !own.has(c.name)).map(c => ({ name: c.name, description: c.description, ...(c.args ? { args: c.args } : {}), run: (a: string) => this.custom(`/${c.name}${a ? ` ${a}` : ''}`) })),
+    ]
+  }
+  private async custom(typed: string): Promise<void> {
+    if (!this.rt.selected) return this.say(L('先选择一个模型', 'Choose a model first'))
+    this.transcript.push(make.user(typed))
+    this.transcript.toBottom()
+    await this.working(async signal => {
+      const m = await this.rt.expand(typed, signal)
+      return m && !signal.aborted ? this.rt.run(m, signal) : null
+    })
   }
 
   // --- Rendering glue -----------------------------------------------------
@@ -172,6 +191,11 @@ export class UI {
       this.bump()
     })
   }
+  /** Something a list on screen may show has changed. */
+  refreshLists(): void {
+    for (const d of this.dialogs) if (d.kind === 'pick' && d.o.live) d.setItems(d.o.live())
+    this.bump()
+  }
   pick<T>(o: PickOptions<T>): Promise<T | null> {
     return this.open<PickDialog<T>, T | null>(done => new PickDialog<T>(o, done))
   }
@@ -180,6 +204,10 @@ export class UI {
   }
   async confirm(title: string, note?: string): Promise<boolean> {
     return (await this.pick({ title, ...(note ? { note } : {}), items: [{ value: true, label: L('是', 'Yes') }, { value: false, label: L('否', 'No') }] })) === true
+  }
+  /** A question about something that has to be read in full before it may run. */
+  async question(q: Question): Promise<boolean> {
+    return (await this.open<PermissionDialog, PermissionAnswer>(done => new PermissionDialog(q, done))).type !== 'deny'
   }
   private async ask(req: PermissionRequest, signal: AbortSignal): Promise<PermissionAnswer> {
     const entry = [...this.live.tools.values()].find(t => t.state === 'running' && `${t.label}(${t.title})` === req.title)
@@ -370,6 +398,7 @@ export class UI {
   submit(): void {
     const raw = this.editor.text
     if (!raw.trim()) return
+    if (!this.ready) return this.say(L('正在加载项目配置…', 'Loading the project configuration…'))
     const cmd = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(raw.trim())
     const known = cmd && this.commands.find(c => c.name === cmd[1])
     if (cmd && !known && !raw.trim().slice(1).includes('/')) return this.say(L(`没有 /${cmd[1]} 这个命令，输入 / 查看全部`, `There is no command /${cmd[1]}; type / to see them all`))
@@ -390,7 +419,10 @@ export class UI {
     const text = this.editor.take()
     this.keywordOff = false
     this.completion = null
-    const m: UserMessage = { ...withMentions(text, this.rt.ws.cwd), ...(shown === text ? {} : { label: shown }) }
+    void this.deliver(text, shown, once)
+  }
+  private async deliver(text: string, shown: string, once: boolean): Promise<void> {
+    const m: UserMessage = { ...(await this.rt.message(text)), ...(shown === text ? {} : { label: shown }) }
     if (this.busy) {
       this.queued.push(m)
       this.rt.agent.steer(m)
@@ -398,7 +430,7 @@ export class UI {
       this.bump()
       return
     }
-    void this.turn(m, once)
+    await this.turn(m, once)
   }
 
   async command(c: Command, args: string): Promise<void> {
@@ -547,7 +579,8 @@ export class UI {
         const list = await listFiles(this.rt.ws.cwd).catch(() => [])
         const dirs = new Set<string>()
         for (const f of list) for (let d = path.dirname(f); d !== '.'; d = path.dirname(d)) dirs.add(`${d}/`)
-        this.files = { at: Date.now(), list: [...list, ...dirs] }
+        const remote = (this.rt.mcp?.servers ?? []).flatMap(s => s.resources.map(r => `${s.config.name}:${r.uri}`))
+        this.files = { at: Date.now(), list: [...list, ...dirs, ...remote] }
         // The user may have typed on meanwhile.
         const again = tokenAt(this.editor)
         if (!again || `${again.kind}:${again.from}:${again.query}` !== key) return this.complete()

@@ -50,7 +50,7 @@ async function choose<T>(title: string, items: T[], label: (t: T) => string): Pr
     if (items[n - 1]) return items[n - 1]!
   }
 }
-async function ask(q: string): Promise<string> {
+export async function ask(q: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   try {
     return (await rl.question(q)).trim()

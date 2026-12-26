@@ -66,6 +66,10 @@ export async function runPrint(a: Args): Promise<number> {
       else if (e.type === 'tool_end' && e.result.isError && e.result.text.startsWith('Not permitted')) err(`${e.result.name}: ${e.result.text}`)
     },
   })
+  await rt.prepare({ trustProject: a.trustProject })
+  for (const s of rt.skipped) err(L(`未加载 ${s.kind === 'mcp' ? 'MCP 服务器' : 'hook'} ${s.name}（${s.source}）：还没有批准。在界面里确认一次，或加 --trust-project。`, `Not loaded: ${s.kind === 'mcp' ? 'MCP server' : 'hook'} ${s.name} (${s.source}) has not been approved. Confirm it once in the interface, or pass --trust-project.`))
+  if (!rt.trusted) for (const s of rt.eco!.settings) if (s.scope === 'project' && s.permissions.allow.length) err(L(`未应用 ${s.file} 里的放行规则：没有信任这个项目`, `The allow rules in ${s.file} are not applied: this project is not trusted`))
+  for (const n of rt.eco!.report.notes) if (n.level === 'error') err(`${n.source}: ${n.text}`)
   const session = pickSession(rt, a)
   for (const n of await startModel(rt, a, session)) err(n)
   if (!rt.selected) throw new UsageError(L('还没有配置模型。先运行 hesperix 或 hesperix provider add，或用 --model 指定。', 'No model is configured. Run hesperix or hesperix provider add first, or pass --model.'))
@@ -73,7 +77,9 @@ export async function runPrint(a: Args): Promise<number> {
   const stop = () => ac.abort()
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  const r = await rt.run(userText(prompt), ac.signal)
+  const r = await rt.run((await rt.expand(prompt, ac.signal)) ?? userText(prompt), ac.signal)
+  for (const s of rt.mcp?.servers ?? []) if (s.status === 'failed' || s.status === 'auth') err(`MCP ${s.config.name}: ${s.error}`)
+  await rt.close()
   if (a.output === 'text') {
     if (r.text) await out(r.text.endsWith('\n') ? r.text : `${r.text}\n`)
   } else {

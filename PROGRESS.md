@@ -18,7 +18,7 @@
 - [x] 1 验证渲染：cell buffer、diff、鼠标、波纹、终端复原（pty 实测）
 - [x] 2 Agent 核心：供应商 15 家、模型列表、effort、工具 13 个、权限引擎、会话与压缩、子 Agent、`-p`、`provider` 命令（单测 163、e2e 13）
 - [x] 3 完整 TUI：引导、对话、权限框、滑块、鼠标、选择复制、补全、会话恢复
-- [ ] 4 生态兼容
+- [x] 4 生态兼容：信任、说明文件、Skills、MCP（新旧两版、OAuth、导入）、Hooks、子 Agent、命令、`/doctor`、`COMPATIBILITY.md`（单测 237、e2e 39）
 - [ ] 5 supercode
 - [ ] 6 插件与 ACP
 - [ ] 7 降低 token、提高缓存命中率（SPEC 2.4，用户 2026-12-26 追加，指定在前面各阶段之后做）

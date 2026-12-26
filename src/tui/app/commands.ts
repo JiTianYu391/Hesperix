@@ -6,6 +6,7 @@ import { childEnv, run } from '../../tools/process.ts'
 import type { PickItem } from './dialogs.ts'
 import { ago } from './format.ts'
 import type { Command, UI } from './ui.ts'
+import { agentsPanel, hooksPanel, mcpPanel, skillsPanel } from './panels.ts'
 import { addProvider, chooseModel, manageProviders } from './wizard.ts'
 
 const KEYS = (): [string, string][] => [
@@ -52,6 +53,11 @@ export function builtinCommands(ui: UI): Command[] {
       ui.say(on ? L(`${BRAND.mode.name} 已开启，实际强度 ${rt.effectiveEffort() ?? '默认'}`, `${BRAND.mode.name} is on, effort ${rt.effectiveEffort() ?? 'default'}`) : L(`${BRAND.mode.name} 已关闭`, `${BRAND.mode.name} is off`))
     }, { args: '[on|off]' }),
     add('resume', L('恢复以前的会话', 'resume an earlier session'), () => resumeSession(ui)),
+    add('skills', L('查看和开关 skills', 'view and switch skills'), () => skillsPanel(ui)),
+    add('mcp', L('MCP 服务器：状态、登录、开关', 'MCP servers: status, login, switches'), () => mcpPanel(ui), { busy: true }),
+    add('hooks', L('查看和开关 hooks', 'view and switch hooks'), () => hooksPanel(ui)),
+    add('agents', L('查看子 Agent', 'view sub-agents'), () => agentsPanel(ui)),
+    add('doctor', L('加载了哪些配置、有什么问题', 'what was loaded, and what is wrong'), async () => ui.print((await import('../../compat/doctor.ts')).doctorText(rt)), { busy: true }),
     add('diff', L('查看未提交的改动', 'show uncommitted changes'), () => showDiff(ui), { busy: true }),
     add('compact', L('把对话压缩成摘要', 'summarise the conversation'), async a => {
       if (!rt.agent.messages.length) return ui.say(L('还没有对话', 'Nothing to compact yet'))
@@ -111,7 +117,7 @@ export async function configure(ui: UI): Promise<void> {
     { id: 'lang', label: L('语言', 'Language'), show: c => ({ zh: '中文', en: 'English', auto: L('跟随系统', 'system') })[c.language ?? 'auto'], change: () => {
       save(c => void (c.language = c.language === 'zh' ? 'en' : 'zh'))
       setLang(ui.rt.config.language!)
-      ui.commands = builtinCommands(ui)
+      ui.builtins = builtinCommands(ui)
     } },
     { id: 'thinking', label: L('思考内容', 'Thinking'), show: c => ({ collapsed: L('折叠', 'collapsed'), expanded: L('展开', 'expanded'), hidden: L('隐藏', 'hidden') })[c.thinking ?? 'collapsed'], change: () => save(c => void (c.thinking = cycle(c.thinking ?? 'collapsed', ['collapsed', 'expanded', 'hidden']))) },
     { id: 'mouse', label: L('鼠标', 'Mouse'), show: () => onOff(ui.mouse), change: () => ui.toggleMouse() },

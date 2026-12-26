@@ -1,4 +1,5 @@
 import { expandPath } from '../permission/paths.ts'
+import { gitCommand } from '../tools/git.ts'
 
 /** Built-in tools under the names that agent files, skills and hooks of other programs use. */
 const NAMES: Record<string, string[]> = {
@@ -59,7 +60,7 @@ export function toForeign(tool: string, i: Input, cwd: string): ForeignCall[] {
     case 'delete':
       return (Array.isArray(i.paths) ? i.paths : [i.path]).map(p => ({ name: 'Delete', input: { file_path: file(p) } }))
     case 'git':
-      return [{ name: 'Bash', input: { command: `git ${Array.isArray(i.args) ? i.args.join(' ') : String(i.args ?? '')}` } }]
+      return [{ name: 'Bash', input: { command: gitCommand(i as Parameters<typeof gitCommand>[0]) } }]
     case 'bash':
       return [{ name: 'Bash', input: i }]
     case 'glob':

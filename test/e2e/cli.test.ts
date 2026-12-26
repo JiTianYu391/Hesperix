@@ -1,6 +1,7 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ecoRepo, MCP_SERVER } from '../helpers/eco-repo.ts'
 import { cli, type Sandbox, sandbox } from '../helpers/cli.ts'
 import { type FakeProvider, startFake } from '../helpers/fake-provider.ts'
 
@@ -80,5 +81,56 @@ describe('hesperix provider', () => {
   it('prints version and help', async () => {
     expect((await cli(['--version'], s)).out).toMatch(/^\d+\.\d+\.\d+/)
     expect((await cli(['--help'], s, '', { LANG: 'zh_CN.UTF-8' })).out).toContain('用法')
+  })
+})
+
+describe('project files of other agents', () => {
+  beforeEach(() => ecoRepo(s.repo, s.home))
+  it('-p loads nothing unapproved and says so, unless told to trust', async () => {
+    s = sandbox(fake.url, {}, { trusted: false })
+    ecoRepo(s.repo, s.home)
+    const a = await cli(['-p', 'hi'], s)
+    expect(a.code).toBe(0)
+    expect(a.err).toMatch(/MCP server demo[\s\S]*hook SessionStart[\s\S]*allow rules[\s\S]*not trusted/)
+    expect(existsSync(path.join(s.repo, 'mcp-started'))).toBe(false)
+    expect(existsSync(path.join(s.repo, 'ran.log'))).toBe(false)
+    const b = await cli(['-p', '/fix 7 high', '--trust-project'], s)
+    expect(b.err).not.toMatch(/Not loaded|not trusted/)
+    expect(existsSync(path.join(s.repo, 'mcp-started'))).toBe(true)
+    expect(JSON.stringify(fake.requests.at(-1)!.body.messages)).toContain('Fix issue 7 with priority high.')
+    expect(JSON.stringify(fake.requests.at(-1)!.body.tools)).toContain('mcp__demo__add')
+  })
+  it('doctor lists sources, replaced entries and server states', async () => {
+    const r = await cli(['doctor'], s)
+    expect(r.out).toMatch(/demo: not approved[\s\S]*is replaced by/)
+    expect(r.out).toContain('.agents/skills/deploy/SKILL.md')
+    expect(r.code).toBe(1)
+  })
+})
+
+describe('hesperix mcp', () => {
+  it('adds, lists and removes servers', async () => {
+    expect((await cli(['mcp', 'add', 'demo', '-e', 'A=1', '--', process.execPath, MCP_SERVER, 'legacy'], s)).code).toBe(0)
+    const file = path.join(s.home, '.hesperix/mcp.json')
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect((await cli(['mcp', 'add', 'demo', '--', 'x'], s)).code).toBe(2)
+    expect((await cli(['mcp', 'list'], s)).out).toMatch(/demo\s+connected · 5 tools/)
+    fake.script = [{ calls: [{ name: 'mcp__demo__add', input: { a: 1, b: 2 } }] }, { text: 'three' }]
+    expect((await cli(['-p', 'go', '--allow', 'mcp__demo'], s)).out).toBe('three\n')
+    expect(fake.requests[1]!.body.messages.at(-1).content).toBe('3')
+    expect((await cli(['mcp', 'remove', 'demo'], s)).code).toBe(0)
+    expect((await cli(['mcp', 'list'], s)).out).toContain('No MCP servers')
+  })
+  it('imports only after confirmation and never copies a secret', async () => {
+    writeFileSync(path.join(s.home, '.claude.json'), JSON.stringify({ mcpServers: { gh: { command: 'npx', args: ['gh-mcp'], env: { GITHUB_TOKEN: 'ghp_abcdefgh12345678' } } } }))
+    const dry = await cli(['mcp', 'import', '--from', 'claude'], s)
+    expect(dry.code).toBe(2)
+    expect(dry.out).toMatch(/\+ gh \(new\)[\s\S]*GITHUB_TOKEN=\$\{GITHUB_TOKEN\}/)
+    const file = path.join(s.home, '.hesperix/mcp.json')
+    expect(existsSync(file)).toBe(false)
+    const r = await cli(['mcp', 'import', '--from', 'claude', '--yes'], s)
+    expect(r.code).toBe(0)
+    expect(readFileSync(file, 'utf8')).toContain('${GITHUB_TOKEN}')
+    expect(readFileSync(file, 'utf8') + dry.out + r.out).not.toContain('ghp_')
   })
 })

@@ -26,7 +26,7 @@ function expand(file: string, chain: string[], hops: number, allowed: (f: string
     .map((part, i) =>
       i % 2
         ? part
-        : part.replace(/(^|[\s(])@((?:~\/|\.{0,2}\/)?[\w.-]+(?:[/\\][\w. -]*[\w-])*(?:\.\w+)?)/g, (all, pre: string, ref: string) => {
+        : part.replace(/(^|[\s(])@((?:~\/|\.{0,2}\/)?[\w.-]+(?:\/[\w.@+-]+)*)/g, (all, pre: string, ref: string) => {
             const target = expandPath(ref.replace(/[.,;:]+$/, ''), path.dirname(file))
             const st = statSync(target, { throwIfNoEntry: false })
             if (!st?.isFile()) return all

@@ -19,6 +19,10 @@ async function dispatch(argv: string[]): Promise<number> {
   switch (argv[0]) {
     case 'provider':
       return (await import('./provider.ts')).providerCommand(argv.slice(1))
+    case 'mcp':
+      return (await import('./mcp.ts')).mcpCommand(argv.slice(1))
+    case 'doctor':
+      return (await import('./doctor.ts')).doctorCommand()
   }
   const a = parseCli(argv)
   if (a.print || !process.stdout.isTTY || !process.stdin.isTTY) return (await import('./print.ts')).runPrint(a)

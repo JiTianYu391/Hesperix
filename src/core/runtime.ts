@@ -11,8 +11,20 @@ import { webSearchTool } from '../tools/web-search.ts'
 import { Agent, type Target } from './agent.ts'
 import { type Config, loadConfig, type ModelRef, refKey, updateConfig } from './config.ts'
 import type { AgentEvent, TurnResult } from './events.ts'
+import type { AgentDef } from '../compat/agents.ts'
+import type { CommandDef } from '../compat/commands.ts'
+import type { Ecosystem } from '../compat/ecosystem.ts'
+import type { Trust } from '../compat/trust.ts'
+import type { Hook, Hooks } from '../hooks/index.ts'
+import type { ServerConfig } from '../mcp/config.ts'
+import type { McpManager } from '../mcp/manager.ts'
+import { parseRule, type Rule } from '../permission/rules.ts'
+import type { Skill } from '../skills/index.ts'
+import { findShell, plain, run } from '../tools/process.ts'
+import { clip } from '../tools/tool.ts'
+import { mentionsOf, withMentions } from './mentions.ts'
 import { L } from './i18n.ts'
-import { EXPLORE_PROMPT, environment, GENERAL_PROMPT, MODE_NOTES, systemPrompt } from './prompt.ts'
+import { EXPLORE_PROMPT, environment, GENERAL_PROMPT, mcpNote, MODE_NOTES, systemPrompt } from './prompt.ts'
 import { listSessions, loadSession, type LoadedSession, SessionStore } from './session.ts'
 import { runSubAgent, type SubAgentHost } from './subagent.ts'
 import { Semaphore, TaskRegistry } from './tasks.ts'
@@ -27,6 +39,32 @@ export interface RuntimeOptions {
   ask: AskPermission | null
   emit(e: AgentEvent): void
 }
+
+/** One thing from the project that would run by itself. */
+export interface TrustItem {
+  kind: 'mcp' | 'hook'
+  name: string
+  /** Everything the user has to see: the full command, variables, headers. */
+  detail: string
+  source: string
+}
+export interface PrepareOptions {
+  /** Accept the project's servers, hooks and rules without asking, for this run only. */
+  trustProject?: boolean
+  confirm?: {
+    trust(root: string, items: TrustItem[], rules: string[]): Promise<boolean>
+    item(i: TrustItem): Promise<boolean>
+  }
+}
+/** A slash command that comes from files or servers. */
+export interface CustomCommand {
+  name: string
+  description: string
+  args?: string
+  kind: 'command' | 'skill' | 'prompt'
+}
+
+const MCP_WAIT_MS = 8000
 
 export class ModelGone extends Error {
   readonly ref: ModelRef
@@ -60,6 +98,22 @@ export class Runtime {
   private lastMode: PermissionMode
   private readonly search: Tool
   private readonly task: Tool
+  eco: Ecosystem | undefined
+  mcp: McpManager | undefined
+  hooks: Hooks | undefined
+  trust: Trust | undefined
+  trusted = false
+  /** Things that were found but may not run. */
+  readonly skipped: TrustItem[] = []
+  private parts: { skills: typeof import('../skills/index.ts'); mcp: typeof import('../mcp/tools.ts'); template: typeof import('../compat/template.ts'); md: typeof import('../compat/markdown-file.ts'); instructions: typeof import('../compat/instructions.ts') } | undefined
+  /** The tools of this conversation. Fixed with the first message, because every change voids the vendor's cache. */
+  private toolset: Tool[] | undefined
+  /** MCP tools the model has been told about. */
+  private told = new Set<string>()
+  private sessionSource: 'startup' | 'resume' | 'clear' | 'compact' | null = 'startup'
+  private pendingNotes: string[] = []
+  /** Rules of skills used in the current turn. */
+  private skillRules: Rule[] = []
 
   constructor(o: RuntimeOptions) {
     this.o = o
@@ -83,7 +137,7 @@ export class Runtime {
       emit: (id, name, event) => o.emit({ type: 'agent', id, name, event }),
       spawn: (type, name, prompt, signal, onEvent) => this.spawn(type, name, prompt, signal, onEvent),
     })
-    this.newSession()
+    this.newSession(undefined, 'startup')
   }
 
   // --- Models -------------------------------------------------------------
@@ -161,10 +215,206 @@ export class Runtime {
     return this.permissions.mode
   }
 
+  // --- Files and servers of other agents ----------------------------------
+
+  /** Loads skills, hooks, servers and the rest. Until then the program works without them. */
+  async prepare(o: PrepareOptions = {}): Promise<void> {
+    const [{ loadEcosystem, NO_PLUGINS }, { Report }, { Trust }, { Hooks }, { describeServer }, { McpManager }, skills, mcp, template, md, instructions, toolNames] = await Promise.all([
+      import('../compat/ecosystem.ts'), import('../compat/sources.ts'), import('../compat/trust.ts'), import('../hooks/index.ts'), import('../mcp/config.ts'), import('../mcp/manager.ts'),
+      import('../skills/index.ts'), import('../mcp/tools.ts'), import('../compat/template.ts'), import('../compat/markdown-file.ts'), import('../compat/instructions.ts'), import('../compat/tool-names.ts'),
+    ])
+    this.parts = { skills, mcp, template, md, instructions }
+    this.toolNames = toolNames.names
+    const report = new Report()
+    const eco = loadEcosystem(this.ws, this.config, report, NO_PLUGINS)
+    const trust = new Trust(this.ws.root)
+    this.showServer = describeServer
+    const items = [...eco.servers.filter(c => c.scope === 'project').map(c => ({ item: this.describe(c), key: c.key })), ...eco.hooks.filter(h => h.scope === 'project').map(h => ({ item: this.describe(h), key: h.key }))]
+    const rules = eco.settings.filter(s => s.scope === 'project').flatMap(s => s.permissions.allow)
+    let trusted = o.trustProject === true || trust.trusted
+    if (!trusted && o.confirm && (await o.confirm.trust(this.ws.root, items.map(i => i.item), rules))) {
+      trust.trust()
+      trusted = true
+    }
+    this.trust = trust
+    this.trusted = trusted
+    const mayRun = new Map<string, boolean>()
+    for (const { item, key } of items) {
+      if (mayRun.has(key)) continue
+      let ok = trusted && (o.trustProject === true || trust.decision(key) === true)
+      if (!ok && trusted && o.confirm && trust.decision(key) === undefined) trust.decide(key, (ok = await o.confirm.item(item)))
+      mayRun.set(key, ok)
+      if (!ok) this.skipped.push(item)
+    }
+    for (const s of eco.settings) {
+      const p = s.permissions
+      // Rules that restrict are always welcome.
+      this.permissions.addRules(s.scope === 'user' || trusted ? p : { ask: p.ask, deny: p.deny }, s.file, s.base)
+      if (s.scope === 'project' && !trusted && p.allow.length) report.warn(s.file, `${p.allow.length} allow rules are not applied, because this project is not trusted`)
+    }
+    for (const i of this.permissions.ignored) report.warn(i.source, `rule ignored: ${i.text}`)
+    for (const s of eco.skills.values()) this.permissions.readRoots.push(s.dir)
+    const offHooks = new Set(this.config.disabledHooks)
+    for (const h of eco.hooks) h.on = !offHooks.has(h.key) && (h.scope !== 'project' || mayRun.get(h.key) === true)
+    this.hooks = new Hooks(eco.hooks, {
+      cwd: this.ws.cwd, root: this.ws.root, session: () => this.store, mode: () => this.permissions.mode,
+      notice: (level, text) => this.o.emit({ type: 'notice', level, text }),
+      access: (name, input) => {
+        const t = this.tools().find(x => x.name === name)
+        try {
+          return t?.access(t.parse(input), this.ws)
+        } catch {
+          return undefined
+        }
+      },
+    })
+    this.eco = eco
+    if (eco.servers.length) {
+      const m = (this.mcp = new McpManager(this.ws))
+      const off = new Set(this.config.disabledMcp)
+      for (const c of eco.servers) m.add(c, off.has(c.name) ? 'off' : c.scope !== 'project' || mayRun.get(c.key) ? 'run' : 'waiting')
+    }
+    this.newSession(undefined, 'startup')
+  }
+
+  /** Trusts the project later on, from a panel. */
+  grantTrust(): void {
+    if (this.trusted) return
+    this.trust?.trust()
+    this.trusted = true
+    for (const s of this.eco?.settings ?? []) if (s.scope === 'project') this.permissions.addRules({ allow: s.permissions.allow }, s.file, s.base)
+  }
+  describe(x: Hook | ServerConfig): TrustItem {
+    return 'event' in x
+      ? { kind: 'hook', name: `${x.event}${x.matcher ? `(${x.matcher})` : ''}`, detail: [x.command, ...(x.args ?? [])].join(' '), source: x.source }
+      : { kind: 'mcp', name: x.name, detail: this.showServer!(x.spec), source: x.source }
+  }
+  private showServer: typeof import('../mcp/config.ts').describeServer | undefined
+  /** New settings reach the system prompt only while the conversation is still empty. Returns whether they did. */
+  refresh(): boolean {
+    if (this.agent.messages.length) return false
+    this.newSession(undefined, 'startup')
+    return true
+  }
+
+  /** Lets a project server or hook run after all, from /mcp or /hooks. */
+  async approve(key: string, ok: boolean): Promise<void> {
+    this.trust?.decide(key, ok)
+    for (const h of this.eco?.hooks ?? []) if (h.key === key) h.on = ok
+    const s = this.mcp?.servers.find(x => x.config.key === key)
+    if (s) await (ok ? this.mcp!.reconnect(s.config.name) : this.mcp!.disable(s.config.name))
+  }
+
+  skills(): Skill[] {
+    const off = new Set(this.config.disabledSkills)
+    return [...(this.eco?.skills.values() ?? [])].filter(s => !off.has(s.name))
+  }
+  private skillTool(rules: Rule[]): Tool[] {
+    const p = this.parts
+    if (!p || !this.eco?.skills.size) return []
+    return [p.skills.skillTool({ find: n => this.skills().find(s => s.name === n), names: () => this.skills().filter(s => s.auto).map(s => s.name), activate: (s, args, signal) => this.activate(s, args, rules, signal) })]
+  }
+  private async activate(s: Skill, args: string, rules: Rule[], signal: AbortSignal): Promise<string> {
+    const { template, md, skills } = this.parts!
+    const own = this.rulesOf(s, `skill ${s.name}`)
+    rules.push(...own)
+    const body = template.fillArguments(md.readMarkdown(s.file).body, args, s.args, { CLAUDE_SKILL_DIR: s.dir, CLAUDE_PROJECT_DIR: this.ws.root, CLAUDE_SESSION_ID: this.store.id })
+    return skills.skillText(s, await template.fillCommands(body, c => this.inline(c, own, s.name, signal)))
+  }
+  /** Only a source the user trusts may bring its own permissions, and rules never outrank a deny. */
+  private rulesOf(x: Skill | CommandDef, source: string): Rule[] {
+    if (x.scope === 'project' && !this.trusted) return []
+    return x.allowedTools.flatMap(t => {
+      const r = parseRule(t, 'allow', source, this.ws.root)
+      return 'rule' in r ? [r.rule] : []
+    })
+  }
+  /** Runs a command embedded in a skill or command file, under the usual permissions. */
+  private async inline(command: string, rules: Rule[], from: string, signal: AbortSignal): Promise<string> {
+    const access = { kind: 'command' as const, command }
+    const d = this.permissions.check(access, { extraAllow: rules })
+    let ok = d.type === 'allow'
+    if (d.type === 'ask' && this.o.ask) ok = (await this.o.ask({ tool: 'bash', title: `Bash(${command.split('\n')[0]})`, access, detail: command, reason: L(`写在 ${from} 里的命令`, `This command is part of ${from}`) }, signal)).type !== 'deny'
+    if (!ok) return `[not run, no permission: ${command}]`
+    const sh = findShell()
+    const r = await run(sh.file, [...sh.args, command], { cwd: this.ws.cwd, signal, timeoutMs: 120_000 })
+    return clip(plain(r.output).trim(), 30_000) + (r.code ? `\n[exit code ${r.code}]` : '')
+  }
+
+  customCommands(): CustomCommand[] {
+    const out = new Map<string, CustomCommand>()
+    for (const s of this.skills()) if (s.manual) out.set(s.name, { name: s.name, description: s.description, kind: 'skill', ...(s.argumentHint ? { args: s.argumentHint } : {}) })
+    for (const c of this.eco?.commands.values() ?? []) if (!out.has(c.name)) out.set(c.name, { name: c.name, description: c.description, kind: 'command', ...(c.argumentHint ? { args: c.argumentHint } : {}) })
+    for (const s of this.mcp?.servers ?? []) for (const p of s.prompts) out.set(`mcp__${s.config.name}__${p.name}`, { name: `mcp__${s.config.name}__${p.name}`, description: p.description ?? '', kind: 'prompt', ...(p.arguments?.length ? { args: p.arguments.map(a => (a.required ? `<${a.name}>` : `[${a.name}]`)).join(' ') } : {}) })
+    return [...out.values()]
+  }
+
+  /** Turns `/name args` into the message for the model, or returns null when there is no such command. */
+  async expand(typed: string, signal: AbortSignal = new AbortController().signal): Promise<UserMessage | null> {
+    const m = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(typed.trim())
+    const c = m && this.customCommands().find(x => x.name === m[1])
+    if (!m || !c || !this.parts) return null
+    const args = (m[2] ?? '').trim()
+    this.skillRules = []
+    if (c.kind === 'skill') {
+      const text = await this.activate(this.skills().find(s => s.name === c.name)!, args, this.skillRules, signal)
+      this.keepRules = true
+      return { role: 'user', label: typed, blocks: [{ type: 'text', text: `The user started the skill "${c.name}". Follow it.${args ? ` Their request: ${args}` : ''}\n\n${text}` }] }
+    }
+    if (c.kind === 'command') {
+      const d = this.eco!.commands.get(c.name)!
+      const own = this.rulesOf(d, `/${c.name}`)
+      this.skillRules.push(...own)
+      this.keepRules = true
+      const { template } = this.parts
+      const text = await template.fillCommands(template.fillArguments(d.body, args, d.args, { CLAUDE_PROJECT_DIR: this.ws.root }), x => this.inline(x, own, `/${c.name}`, signal))
+      return { ...withMentions(text, this.ws.cwd, f => this.permissions.check({ kind: 'read', paths: [f] }).type === 'allow'), label: typed }
+    }
+    const s = this.mcp!.servers.find(x => c.name.startsWith(`mcp__${x.config.name}__`))!
+    const p = s.prompts.find(x => c.name === `mcp__${s.config.name}__${x.name}`)!
+    const values = this.parts.template.splitArgs(args)
+    const names = p.arguments ?? []
+    const given = Object.fromEntries(names.flatMap((a, i) => (values[i] === undefined ? [] : [[a.name, i === names.length - 1 ? values.slice(i).join(' ') : values[i]!]])))
+    const missing = names.filter(a => a.required && given[a.name] === undefined)
+    if (missing.length) throw new Error(L(`缺少参数：${missing.map(a => a.name).join('、')}`, `Missing: ${missing.map(a => a.name).join(', ')}`))
+    return { role: 'user', label: typed, blocks: [{ type: 'text', text: await this.mcp!.prompt(s.config.name, p.name, given) }] }
+  }
+  private keepRules = false
+
+  /** A typed message with the files and server resources it mentions. */
+  async message(text: string): Promise<UserMessage> {
+    const m = withMentions(text, this.ws.cwd)
+    for (const ref of mentionsOf(text)) {
+      const s = this.mcp?.servers.find(x => ref.startsWith(`${x.config.name}:`))
+      if (!s || s.status !== 'ready') continue
+      const uri = ref.slice(s.config.name.length + 1)
+      const body = await this.mcp!.read(s.config.name, uri).catch((e: Error) => `(could not be read: ${e.message})`)
+      m.blocks.push({ type: 'text', hidden: true, text: `<resource server=${JSON.stringify(s.config.name)} uri=${JSON.stringify(uri)}>\n${clip(body, 80_000)}\n</resource>` })
+    }
+    return m
+  }
+
+  async close(): Promise<void> {
+    await this.mcp?.close()
+  }
+
   // --- Agents and tools ---------------------------------------------------
 
+  private allMcp(): Tool[] {
+    return this.mcp && this.parts ? this.parts.mcp.mcpTools(this.mcp) : []
+  }
+  private assemble(): Tool[] {
+    const mcp = this.allMcp()
+    return [
+      ...coreTools, ...(this.config.search?.provider === 'off' ? [] : [this.search]), this.task, ...this.skillTool(this.skillRulesView),
+      ...(this.mcp && this.parts ? [...this.parts.mcp.lookupTools(() => this.allMcp()), ...(this.parts.mcp.fitsDirectly(mcp) ? mcp : [])] : []),
+    ]
+  }
+  /** Lets the skill tool add to the rules of whatever turn is running. */
+  private readonly skillRulesView = { push: (...r: Rule[]) => this.skillRules.push(...r) } as unknown as Rule[]
+
   tools(): Tool[] {
-    return [...coreTools, ...(this.config.search?.provider === 'off' ? [] : [this.search]), this.task]
+    return this.toolset ?? this.assemble()
   }
   readOnlyTools(): Tool[] {
     return this.tools().filter(t => READ_ONLY_TOOLS.has(t.name))
@@ -173,35 +423,80 @@ export class Runtime {
     return [
       { name: 'explore', description: 'read-only; finds things in the code and answers questions about it' },
       { name: 'general', description: 'can change files and run commands; carries out a self-contained task' },
+      ...[...(this.eco?.agents.values() ?? [])].map(a => ({ name: a.name, description: a.description })),
     ]
   }
   subAgentHost(): SubAgentHost {
-    return { cwd: this.ws.cwd, root: this.ws.root, target: () => this.target(), permissions: this.permissions, ask: this.o.ask, tasks: this.tasks }
+    return { cwd: this.ws.cwd, root: this.ws.root, target: () => this.target(), permissions: this.permissions, ask: this.o.ask, tasks: this.tasks, ...(this.hooks ? { hooks: this.hooks } : {}) }
   }
-  private spawn(type: string, name: string, prompt: string, signal: AbortSignal, onEvent: (e: AgentEvent) => void): Promise<TurnResult> {
-    const explore = type === 'explore'
+  private async spawn(type: string, name: string, prompt: string, signal: AbortSignal, onEvent: (e: AgentEvent) => void): Promise<TurnResult> {
+    const def = this.eco?.agents.get(type)
+    const explore = type === 'explore' && !def
     const info = this.tasks.create({ name, prompt })
+    const rules: Rule[] = []
+    const target = def ? await this.targetOf(def) : undefined
     return this.slots.use(() =>
       runSubAgent(
-        this.subAgentHost(),
+        { ...this.subAgentHost(), extraAllow: () => rules },
         {
           name, prompt, signal, onEvent,
-          system: `${explore ? EXPLORE_PROMPT : GENERAL_PROMPT}\n\n${environment(this.promptContext())}`,
-          tools: explore ? this.readOnlyTools() : this.tools().filter(t => t !== this.task && t.name !== 'todo'),
-          ...(explore ? { mode: 'plan' as const } : {}),
+          system: `${explore ? EXPLORE_PROMPT : GENERAL_PROMPT}${def ? `\n\n# Your role\n${def.prompt}${this.preload(def)}` : ''}\n\n${environment(this.ws)}`,
+          tools: explore ? [...this.readOnlyTools().filter(t => t.name !== 'skill'), ...this.skillTool(rules)] : this.toolsOf(def, rules),
+          ...(explore || def?.plan ? { mode: 'plan' as const } : {}),
+          ...(def?.maxTurns ? { maxSteps: def.maxTurns } : {}),
+          ...(target ? { target: () => target } : {}),
         },
         info.id,
       ),
     )
   }
+  /** Tools of a sub-agent: never the ones that start further agents or belong to the main conversation. */
+  private toolsOf(def: AgentDef | undefined, rules: Rule[]): Tool[] {
+    const names = this.parts && this.toolNames
+    const own = this.tools().filter(t => t !== this.task && t.name !== 'todo' && t.name !== 'skill')
+    // A restricted agent gets MCP tools by name, not the general way to reach all of them.
+    const limited = !!def && (!!def.tools || def.disallowed.length > 0)
+    const base = limited ? [...own.filter(t => t.name !== 'mcp_search' && t.name !== 'mcp_call'), ...this.allMcp().filter(t => !own.some(x => x.name === t.name))] : own
+    return [...base, ...this.skillTool(rules)].filter(
+      t => !def || !names || ((!def.tools || def.tools.some(n => names(n, t.name))) && !def.disallowed.some(n => names(n, t.name))),
+    )
+  }
+  private toolNames: typeof import('../compat/tool-names.ts').names | undefined
+  private preload(def: AgentDef): string {
+    return def.skills.flatMap(n => {
+      const s = this.skills().find(x => x.name === n)
+      return s ? [`\n\n${this.parts!.skills.skillText(s, this.parts!.md.readMarkdown(s.file).body)}`] : []
+    }).join('')
+  }
+  /** A model named as provider/model in an agent file; anything else means the current one. */
+  private async targetOf(def: AgentDef): Promise<Target | undefined> {
+    const base = this.target()
+    const at = def.model?.indexOf('/') ?? -1
+    const endpoint = at > 0 ? this.endpoints().find(e => e.id === def.model!.slice(0, at)) : undefined
+    let { model } = base
+    if (endpoint) {
+      const id = def.model!.slice(at + 1)
+      const found = (await this.listModels(endpoint).catch(() => undefined))?.models.find(m => m.id === id)
+      if (!found) throw new Error(L(`子 Agent ${def.name} 指定的模型 ${def.model} 不存在`, `The model ${def.model} named by agent ${def.name} does not exist`))
+      model = found
+    }
+    const effort = def.effort && model.effort?.levels.includes(def.effort) ? def.effort : endpoint ? lowerTo(model.effort, base.effort ?? '') : base.effort
+    return { endpoint: endpoint ?? base.endpoint, model, effort }
+  }
 
   private promptContext() {
-    return { ...this.ws }
+    const skills = this.parts?.skills.catalogue(this.skills())
+    const instructions = this.eco && this.parts?.instructions.instructionsText(this.eco.instructions)
+    return { ...this.ws, ...(skills ? { skills } : {}), ...(instructions ? { instructions } : {}) }
   }
 
   // --- Sessions -----------------------------------------------------------
 
-  newSession(from?: LoadedSession): void {
+  newSession(from?: LoadedSession, source: 'startup' | 'resume' | 'clear' = from ? 'resume' : 'clear'): void {
+    this.toolset = undefined
+    this.told.clear()
+    this.pendingNotes = []
+    this.sessionSource = source
     this.store = new SessionStore(this.ws.root, this.ws.cwd, from)
     this.agent = new Agent({
       cwd: this.ws.cwd,
@@ -211,7 +506,12 @@ export class Runtime {
       system: systemPrompt(this.promptContext()),
       permissions: this.permissions,
       ask: this.o.ask,
-      emit: e => this.o.emit(e),
+      emit: e => {
+        if (e.type === 'compact_end' && e.ok) this.sessionSource = 'compact'
+        this.o.emit(e)
+      },
+      ...(this.hooks ? { hooks: this.hooks } : {}),
+      extraAllow: () => this.skillRules,
       store: this.store,
       autoCompact: this.config.autoCompact !== false,
       notes: () => this.notes(),
@@ -234,7 +534,32 @@ export class Runtime {
     const out: string[] = []
     if (this.permissions.mode !== this.lastMode) out.push(MODE_NOTES[this.permissions.mode])
     this.lastMode = this.permissions.mode
+    out.push(...this.pendingNotes.splice(0))
     return out
+  }
+
+  /** Fixes the tools with the first message and reports later changes as a note. */
+  private async settleTools(): Promise<void> {
+    if (!this.mcp) {
+      this.toolset ??= this.assemble()
+      return
+    }
+    const first = !this.toolset
+    if (first) await this.mcp.settled(MCP_WAIT_MS)
+    this.toolset ??= this.assemble()
+    const now = this.allMcp()
+    const direct = new Set(this.toolset.map(t => t.name))
+    if (first) {
+      const up = this.mcp.servers.filter(s => s.status === 'ready').map(s => ({ name: s.config.name, ...(s.instructions ? { instructions: s.instructions } : {}) }))
+      if (up.length) this.pendingNotes.push(mcpNote(up) + (now.every(t => direct.has(t.name)) ? '' : ` Their ${now.length} tools are not in your tool list: find them with mcp_search and run them with mcp_call.`))
+    } else {
+      const fresh = now.filter(t => !this.told.has(t.name) && !direct.has(t.name)).map(t => t.name)
+      const names = new Set(now.map(t => t.name))
+      const gone = [...this.told].filter(n => !names.has(n))
+      if (fresh.length) this.pendingNotes.push(`More MCP tools are available now, through mcp_search and mcp_call: ${fresh.slice(0, 30).join(', ')}${fresh.length > 30 ? ', …' : ''}`)
+      if (gone.length) this.pendingNotes.push(`These MCP tools are no longer available: ${gone.slice(0, 30).join(', ')}${gone.length > 30 ? ', …' : ''}`)
+    }
+    this.told = new Set(now.map(t => t.name))
   }
 
   /** Lasts for this session only; the chosen level comes back when it is switched off. */
@@ -245,7 +570,15 @@ export class Runtime {
   /** `supercodeOnce` turns the mode on for this message alone. */
   async run(m: UserMessage, signal: AbortSignal, o: { supercodeOnce?: boolean } = {}): Promise<TurnResult> {
     this.once = !!o.supercodeOnce && !this.supercode
+    if (!this.keepRules) this.skillRules = []
+    this.keepRules = false
     try {
+      await this.settleTools()
+      if (this.sessionSource && this.hooks) {
+        const c = await this.hooks.sessionStart(this.sessionSource, signal)
+        if (c.context) this.pendingNotes.push(`Context added by a SessionStart hook the user configured:\n${c.context}`)
+      }
+      this.sessionSource = null
       return await this.agent.run(m, signal)
     } finally {
       this.once = false

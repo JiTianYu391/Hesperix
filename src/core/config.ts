@@ -45,6 +45,10 @@ export interface Config {
   autoCompact?: boolean
   updateCheck?: boolean
   disabledSkills?: string[]
+  /** Names of MCP servers switched off in /mcp. */
+  disabledMcp?: string[]
+  /** Fingerprints of hooks switched off in /hooks. */
+  disabledHooks?: string[]
   hooks?: unknown
   /** Environment variable names that child processes may inherit although they hold keys. */
   passEnv?: string[]

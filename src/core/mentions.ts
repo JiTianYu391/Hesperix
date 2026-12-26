@@ -10,12 +10,12 @@ const IMAGE: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg
 export const mentionsOf = (text: string): string[] => [...new Set([...text.matchAll(TOKEN)].map(m => m[2] ?? m[3]!.replace(/[,.;:!?，。；：！？）)]+$/, '')))]
 
 /** Attaches files named with @path to a message, so the model need not read them first. */
-export function withMentions(text: string, cwd: string): UserMessage {
+export function withMentions(text: string, cwd: string, allowed: (file: string) => boolean = () => true): UserMessage {
   const blocks: Block[] = [{ type: 'text', text }]
   for (const m of mentionsOf(text)) {
     const file = expandPath(m, cwd)
     const st = statSync(file, { throwIfNoEntry: false })
-    if (!st?.isFile()) continue
+    if (!st?.isFile() || !allowed(file)) continue
     const mt = IMAGE[path.extname(file).toLowerCase()]
     if (mt) {
       if (st.size <= 5 * 1024 * 1024) blocks.push({ type: 'image', mediaType: mt, data: readFileSync(file).toString('base64') })
