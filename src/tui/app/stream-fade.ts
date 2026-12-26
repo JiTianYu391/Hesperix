@@ -52,18 +52,27 @@ export class StreamFade {
     } else {
       while (shared + offset < old.length && shared < cells.length && old[shared + offset]!.glyph === buf.ch[cells[shared]!]) shared++
     }
-    const count = cells.length - shared
-    const step = Math.min(18, 150 / Math.max(1, count - 1))
-    const duration = mode === 'text' ? 360 : 440
+    // Share one stagger across network chunks. Only compress letters that
+    // haven't started yet, so fast streams never queue more than 120 ms.
+    let pending = shared
+    if (growing && cells.length > shared) {
+      while (pending > 0 && old[offset + pending - 1]!.start > now) pending--
+    }
+    const lastStart = pending ? old[offset + pending - 1]!.start : -Infinity
+    const firstStart = Math.max(now, lastStart + 18)
+    const step = Math.min(18, (now + 120 - firstStart) / Math.max(1, cells.length - pending - 1))
+    const duration = mode === 'text' ? 320 : 380
     let active = false
     this.previous = cells.map((i, n) => {
-      let start = -Infinity
-      if (this.layout === layout && n < shared) start = old[offset + n]!.start
-      else if (growing) start = now + (n - shared) * step
+      let start = this.layout === layout && n < shared ? old[offset + n]!.start : -Infinity
+      if (growing && n >= pending) {
+        const scheduled = firstStart + (n - pending) * step
+        start = n < shared ? Math.min(start, scheduled) : scheduled
+      }
       const p = clamp01((now - start) / duration)
       if (p < 1) {
         active = true
-        const fg = mix(buf.bg[i] || theme.background, buf.fg[i] || theme.text, 0.16 + 0.84 * p * p * (3 - 2 * p))
+        const fg = mix(buf.bg[i] || theme.background, buf.fg[i] || theme.text, 0.2 + 0.8 * p * (1 + p - p * p))
         buf.fg[i] = fg
         if (buf.wide[i] === 2) buf.fg[i + 1] = fg
       }

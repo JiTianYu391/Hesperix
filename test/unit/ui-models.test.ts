@@ -10,6 +10,7 @@ import { Slider, stopsFor } from '../../src/tui/app/slider.ts'
 import { Transcript } from '../../src/tui/app/transcript.ts'
 import { effortColor, effortSpans, pickVerb, starFrames, type WorkState, workingLine } from '../../src/tui/app/working.ts'
 import { CellBuffer } from '../../src/tui/buffer.ts'
+import { luminance } from '../../src/tui/color.ts'
 import { copyText } from '../../src/tui/clipboard.ts'
 import { MarkdownView } from '../../src/tui/markdown.ts'
 import type { PaintContext } from '../../src/tui/node.ts'
@@ -237,6 +238,35 @@ describe('transcript', () => {
     t.paint(c, { ...opt, animation, thinking })
     return c
   }
+  it.each(['expanded', 'collapsed'] as const)('keeps %s thinking in reading order across overlapping bursts', thinking => {
+    const t = new Transcript()
+    const e = t.push<Extract<Entry, { kind: 'thinking' }>>({ kind: 'thinking', text: '甲乙丙丁戊己庚辛', live: true, t0: Date.now(), ms: 0, v: 0 })
+    frame(t, 0, thinking)
+    e.text += '壬'
+    t.touch(e)
+    frame(t, 33, thinking)
+    for (let now = 66; now <= 700; now += 33) {
+      const c = frame(t, now, thinking)
+      const end = (thinking === 'expanded' ? 32 : 0) + stringWidth(rows(c)[thinking === 'expanded' ? 1 : 0]!)
+      for (let i = end - 2; i > end - 18; i -= 2) expect(luminance(c.buf.fg[i - 2]!)).toBeGreaterThanOrEqual(luminance(c.buf.fg[i]!))
+    }
+  })
+  it('compresses bursts of wrapped reply text without dimming existing letters or building up a backlog', () => {
+    const t = new Transcript()
+    const e = t.push<Extract<Entry, { kind: 'text' }>>({ kind: 'text', text: '', live: true, v: 0 })
+    let previous: number[] = []
+    for (let now = 0; now < 400; now += 20) {
+      e.text += '流式文字'
+      t.touch(e)
+      const c = frame(t, now)
+      const levels = Array.from(c.buf.fg).filter((_, i) => c.buf.wide[i] === 2).map(luminance)
+      expect(levels).toHaveLength(e.text.length)
+      expect(levels).toEqual([...levels].sort((a, b) => b - a))
+      expect(previous.every((x, i) => levels[i]! >= x)).toBe(true)
+      previous = levels
+    }
+    expect(frame(t, 820).animated).toBe(0)
+  })
   it('stagger-fades wide thinking glyphs without fading the clock or restarting on append', () => {
     const t = new Transcript()
     const e = t.push<Extract<Entry, { kind: 'thinking' }>>({ kind: 'thinking', text: '逐字思考', live: true, t0: Date.now(), ms: 0, v: 0 })
