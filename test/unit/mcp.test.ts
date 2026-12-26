@@ -126,7 +126,7 @@ describe('login', () => {
     expect(m.get('safe')!.status).toBe('ready')
     expect(await call(find('mcp__safe__echo'), { text: 'in' })).toMatchObject({ text: 'echo in' })
     const file = path.join(home, '.hesperix/mcp-tokens.json')
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     await m.close()
     m = new McpManager({ cwd: dir, root: dir })
     m.add(c, 'run')

@@ -2,6 +2,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { loadConfig } from '../core/config.ts'
+import { dialect } from '../permission/shell.ts'
 import { secretEnvNames } from '../providers/registry.ts'
 
 const SEARCH_KEYS = ['TAVILY_API_KEY', 'BRAVE_API_KEY', 'BRAVE_SEARCH_API_KEY', 'EXA_API_KEY']
@@ -155,6 +156,9 @@ export function findShell(): { file: string; args: string[]; name: string } {
   }
   return shell
 }
+
+// The permission check reads commands the way bash does, so it must know when another shell runs them.
+if (process.platform === 'win32') dialect.posix = findShell().name === 'bash'
 
 /** Removes escape sequences and collapses progress bars that redraw one line. */
 export const plain = (s: string): string =>

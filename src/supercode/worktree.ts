@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { resolveReal } from '../permission/paths.ts'
 import { projectStateDir } from '../core/paths.ts'
 import type { FileDiff } from '../core/types.ts'
 import { fileDiff } from '../core/diff.ts'
@@ -36,7 +37,8 @@ export class Worktrees {
       const v = /(\d+)\.(\d+)/.exec(await w.git(root, ['--version']))
       if (!v || Number(v[1]) * 100 + Number(v[2]) < 238) return null
       const top = await w.git(root, ['rev-parse', '--show-toplevel'])
-      if (path.relative(path.resolve(top), root) !== '') return null
+      // Resolved first: Windows may give one of the two as a short name (RUNNER~1).
+      if (path.relative(resolveReal(top), resolveReal(root)) !== '') return null
       await Worktrees.sweep(w, base)
       mkdirSync(w.dir, { recursive: true, mode: 0o700 })
       return w

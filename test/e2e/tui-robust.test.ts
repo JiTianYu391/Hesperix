@@ -25,7 +25,7 @@ describe('robustness', () => {
     await p.waitFor('Took')
     expect(Math.max(...p.screen().split('\n').map(l => [...l].length))).toBeLessThanOrEqual(60)
   })
-  it.each([['SIGTERM', 143], ['SIGINT', 130]] as const)('restores the terminal after %s', async (sig, code) => {
+  it.skipIf(process.platform === 'win32').each([['SIGTERM', 143], ['SIGINT', 130]] as const)('restores the terminal after %s', async (sig, code) => {
     fake.script = [{ text: 'x '.repeat(500), delayMs: 20 }]
     await open()
     await say('go')

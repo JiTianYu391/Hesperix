@@ -218,7 +218,7 @@ describe('long outputs', () => {
     const full = readFileSync(file, 'utf8')
     expect(full).toContain('\n12345\n')
     expect(full).not.toContain('sk-test-key')
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     expect(rt.permissions.check({ kind: 'read', paths: [file] }).type).toBe('allow')
   })
 

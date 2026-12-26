@@ -109,7 +109,9 @@ it('pins git sources to a commit and picks plugins from a collection', async () 
 })
 
 it('refuses links and paths that leave the plugin', async () => {
-  symlinkSync('/etc/passwd', path.join(src, 'leak'))
+  const secret = path.join(base, 'secret.txt')
+  writeFileSync(secret, 'x')
+  symlinkSync(secret, path.join(src, 'leak'))
   await expect(fetchPlugin(src)).rejects.toThrow(/leak/)
   const r = new Report()
   put('.claude-plugin/plugin.json', { name: 'demo', commands: ['../outside.md', './commands/'], mcpServers: './nope.json' })
@@ -117,5 +119,5 @@ it('refuses links and paths that leave the plugin', async () => {
   expect(r.notes.map(n => n.text).join()).toMatch(/nope.*outside/)
   put('.claude-plugin/plugin.json', { name: '../evil' })
   expect(() => readPlugin(src, r)).toThrow(/evil/)
-  expect(readFileSync('/etc/passwd', 'utf8')).toBeTruthy()
+  expect(readFileSync(secret, 'utf8')).toBe('x')
 })

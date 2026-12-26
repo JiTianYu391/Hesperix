@@ -97,12 +97,14 @@ const posix = (p: string): string => p.split(path.sep).join('/')
 export function matchPath(spec: string, target: string, base: string, cwd: string, kind: RuleKind): boolean {
   let pattern = spec
   let root: string
-  if (pattern.startsWith('//')) {
-    root = path.parse(target).root
-    pattern = pattern.slice(2).replace(/^[A-Za-z]:\//, '')
-  } else if (pattern.startsWith('~/')) {
-    root = homeDir()
-    pattern = pattern.slice(2)
+  if (pattern.startsWith('//') || pattern.startsWith('~/')) {
+    const drive = /^\/\/([A-Za-z]:)\//.exec(pattern)
+    const parts = pattern.slice(drive ? 5 : 2).split('/').filter(Boolean)
+    const glob = parts.findIndex(p => /[*?{]/.test(p))
+    // The directories named in full are resolved below, so a rule for /tmp also holds where /tmp is a link.
+    const fixed = glob < 0 ? parts : parts.slice(0, glob)
+    root = path.resolve(pattern.startsWith('~') ? homeDir() : drive ? `${drive[1]}/` : path.parse(target).root, ...fixed)
+    pattern = parts.slice(fixed.length).join('/')
   } else if (pattern.startsWith('/')) {
     root = base
     pattern = pattern.slice(1)
@@ -117,7 +119,7 @@ export function matchPath(spec: string, target: string, base: string, cwd: strin
   const re = globToRegExp(pattern)
   const dir = globToRegExp(`${pattern.replace(/\/$/, '')}/**`)
   const roots = [path.resolve(root), resolveReal(root)]
-  const hit = (t: string) => roots.some(r => isInside(r, t) && (re.test(posix(path.relative(r, t))) || dir.test(posix(path.relative(r, t)))))
+  const hit = (t: string) => roots.some(r => isInside(r, t) && (!pattern || re.test(posix(path.relative(r, t))) || dir.test(posix(path.relative(r, t)))))
   // Allowing needs both the given and the resolved path to match; refusing needs either.
   return kind === 'allow' ? candidates.every(hit) : candidates.some(hit)
 }

@@ -324,7 +324,8 @@ function Status({ ui }: { ui: UI }) {
         />
       )}
       {rt.supercode && <Text shrink={0} spans={{ text: `${modeMark(rt.config.modeMark)} supercode${rt.effectiveEffort() ? ` · ${rt.effectiveEffort()}` : ''}`, style: { fg: t.supercode.base, attrs: Attr.bold, ...(ui.hover === 'super' ? { bg: t.hover } : {}) } }} {...click('super', cmd('effort'))} />}
-      {w > 70 && <Text shrink={2} wrap="truncate" spans={muted(dir)} />}
+      {/* A long path gives way before the model name does. */}
+      {w > 70 && <Text shrink={1000} wrap="truncate" spans={muted(dir)} />}
       <Box grow={1} />
       {ui.toast && Date.now() < ui.toast.until ? (
         <Text shrink={0} wrap="truncate" maxWidth="70%" spans={{ text: ui.toast.text, style: { fg: t.accent } }} />

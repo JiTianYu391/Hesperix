@@ -6,9 +6,12 @@ export interface ShellCommand {
   opaque: boolean
 }
 
+/** What runs the commands. Without bash nothing counts as understood, so every command needs a question or a rule for all of them. */
+export const dialect = { windows: process.platform === 'win32', posix: true }
+
 export function splitShell(src: string): ShellCommand {
   const segments: string[] = []
-  let opaque = false
+  let opaque = !dialect.posix
   let cur = ''
   const flush = () => {
     const s = cur.trim()
@@ -152,10 +155,17 @@ const READ_ONLY = new Set(['ls', 'pwd', 'wc', 'whoami', 'date', 'uname', 'which'
 
 /** Every word of a command that could name a file, including the value of `--opt=value` and `-f/path`. */
 export function pathWords(src: string): string[] {
+  if (!dialect.windows) return wordsIn(src)
+  // An unquoted `C:\x` means one thing to bash and another to PowerShell, so both readings are judged.
+  const both = src.includes('\\') ? [...wordsIn(src), ...wordsIn(src.replace(/\\(?=[^\s"'\\])/g, '/'))] : wordsIn(src)
+  // Git Bash writes `/c/x` for `C:\x`.
+  return [...new Set(both.map(p => p.replace(/^\/(?:cygdrive\/)?([A-Za-z])(\/|$)/, '$1:/')))]
+}
+function wordsIn(src: string): string[] {
   return splitShell(src).segments.flatMap(s =>
     words(unwrap(s, false)).slice(1).flatMap(w => {
       if (!w.startsWith('-')) return [w]
-      const v = /^--?[\w-]+=(.+)$/.exec(w)?.[1] ?? /^-\w((?:\/|~|\.\.).*)$/.exec(w)?.[1]
+      const v = /^--?[\w-]+=(.+)$/.exec(w)?.[1] ?? /^-\w((?:\/|~|\.\.|[A-Za-z]:[\\/]).*)$/.exec(w)?.[1]
       return v ? [v] : []
     }),
   )

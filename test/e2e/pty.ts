@@ -78,7 +78,7 @@ export function startPty(args: string[], o: { cwd?: string; env?: Record<string,
         await new Promise(r => setTimeout(r, 25))
       }
     },
-    kill: s => p.kill(s),
+    kill: s => p.kill(process.platform === 'win32' ? undefined : s),
   }
   return api
 }
@@ -89,7 +89,8 @@ export function terminalRestored(raw: string): string[] {
   const last = (on: string, off: string, name: string) => {
     if (raw.lastIndexOf(off) < raw.lastIndexOf(on)) problems.push(`${name} left on`)
   }
-  for (const m of [1000, 1002, 1003, 1006, 1004, 2004, 1049, 2026]) last(`\x1b[?${m}h`, `\x1b[?${m}l`, `mode ${m}`)
+  // Windows' own pseudo console asks for 1004 itself, so there it says nothing about the program.
+  for (const m of [1000, 1002, 1003, 1006, ...(process.platform === 'win32' ? [] : [1004]), 2004, 1049, 2026]) last(`\x1b[?${m}h`, `\x1b[?${m}l`, `mode ${m}`)
   last('\x1b[?25l', '\x1b[?25h', 'cursor')
   last('\x1b[>1u', '\x1b[<u', 'kitty keyboard')
   return problems

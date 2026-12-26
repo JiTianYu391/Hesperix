@@ -42,8 +42,13 @@ describe('render demo in a pty', () => {
 
   it.each([
     ['crash', (p: ReturnType<typeof demo>) => p.write('\x18'), 1],
-    ['SIGTERM', (p: ReturnType<typeof demo>) => p.kill('SIGTERM'), 143],
-    ['SIGINT', (p: ReturnType<typeof demo>) => p.kill('SIGINT'), 130],
+    // Windows has no signals to send.
+    ...(process.platform === 'win32'
+      ? []
+      : ([
+          ['SIGTERM', (p: ReturnType<typeof demo>) => p.kill('SIGTERM'), 143],
+          ['SIGINT', (p: ReturnType<typeof demo>) => p.kill('SIGINT'), 130],
+        ] as [string, (p: ReturnType<typeof demo>) => void, number][])),
   ])('restores the terminal after %s', async (_n, act, code) => {
     const p = demo()
     await p.waitFor('点我 0')

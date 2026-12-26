@@ -2,16 +2,116 @@
 
 开源终端编程 Agent：自带模型，复用你已有的 Agent Skills、MCP 服务器和 hooks。
 
-[English](README.md)
+[English](README.md) · [兼容表](COMPATIBILITY.md) · [参与开发](CONTRIBUTING.md)
 
-> 0.1.0 早期版本，尚未发布到 npm。
+> 0.1.0 早期版本。除了联网搜索和网页抓取，各功能目前只用模拟服务器测过，还没有用真实模型 API 完整测过。遇到问题请提 issue。
 
-需要 Node.js 22 或更高版本。从源码试用：
+- **自带模型**：DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、火山方舟、硅基流动、Anthropic、OpenAI、Gemini、xAI、Mistral、OpenRouter，本机的 Ollama 和 LM Studio，以及任何 OpenAI 或 Anthropic 兼容接口。模型列表从厂商实时获取。
+- **复用现有配置**：直接读取 `CLAUDE.md`、`AGENTS.md`、`.claude/`、`.agents/`、`.mcp.json`、hooks、子 Agent 和插件，只读不写。
+- **supercode**：把大任务拆给多个 Agent，在各自的 git worktree 里并行修改，经独立审查后再合并。
+- **省 token**：请求只追加，按各厂商的规则利用缓存；状态栏显示命中率，`/usage` 显示花费。
+- **真正的终端界面**：支持鼠标点击、拖选复制、滚轮和滑块。
+
+## 安装
+
+需要 Node.js 22 或更高版本。
 
 ```sh
-npm ci
-npm run build
-node bin/hesperix.js
+npm install -g hesperix     # 或 pnpm add -g hesperix
+hesperix                    # 在你的项目目录里运行
 ```
 
-许可证：[MIT](LICENSE)
+不安装直接试用：`npx hesperix`。
+
+> 尚未发布到 npm 时，请从源码运行：
+> ```sh
+> git clone https://github.com/JiTianYu391/Hesperix.git && cd Hesperix
+> npm ci && npm run build && npm link
+> ```
+
+首次启动会引导你选择供应商、填写 key。也可以用环境变量（如 `DEEPSEEK_API_KEY`），或运行 `hesperix provider add`。key 存在 `~/.hesperix/credentials.json`，仅本人可读，不写进日志和会话文件。
+
+## 使用
+
+```sh
+hesperix "修复登录页的报错"       # 打开界面并开始
+hesperix -c                     # 继续上次会话
+hesperix -p "解释这个仓库"        # 不开界面，直接输出
+git diff | hesperix -p "审查这些改动" -o json
+```
+
+| 按键 | 作用 |
+| --- | --- |
+| `Enter` / `Shift+Enter` | 发送 / 换行（换行也可用 `Alt+Enter`、`Ctrl+J`、行尾 `\`） |
+| `Esc` | 中断 |
+| `Shift+Tab` | 切换权限模式 |
+| `Ctrl+O` | 展开或收起思考和工具结果 |
+| `@` / `/` | 引用文件 / 命令 |
+
+常用命令：`/model` 模型，`/effort` 思考强度，`/usage` 用量，`/tasks` 子 Agent，`/mcp`、`/skills`、`/hooks` 扩展，`/resume` 恢复会话，`/compact` 压缩上下文，`/doctor` 检查配置，`/config` 设置。`/help` 列出全部。
+
+终端自带的选择功能：按住 `Shift`（iTerm2 为 `Option`）。不想让它接管鼠标，用 `--no-mouse`。
+
+### 权限
+
+| 模式 | 改文件 | 执行命令 |
+| --- | --- | --- |
+| `default` | 询问 | 询问，只读命令除外 |
+| `accept-edits` | 项目内直接改 | 询问 |
+| `plan` | 不允许 | 只允许只读命令 |
+
+任何模式都不能写项目外的文件。用规则放行或禁止：`--allow "Bash(npm test *)"`，或写进 `~/.hesperix/config.json`：
+
+```json
+{ "permissions": { "allow": ["Bash(npm run *)"], "deny": ["Read(.env*)"] } }
+```
+
+第一次进入一个项目会先问你是否信任它。在此之前，项目自带的 MCP 服务器和 hooks 不会运行，放行规则也不生效；信任之后还要逐个确认。
+
+### supercode
+
+`/supercode` 或把强度滑块拖到最右边开启；只用一次就在消息里写上 `supercode`。模型会先给出任务拆分，由你确认，然后并行执行。合并结果直接写进你的工作目录，不会替你提交。它会多用很多 token。
+
+上限在 `config.json` 里调整：`"supercode": { "concurrency": 6, "maxAgents": 40, "tokenBudget": 2000000 }`。
+
+### 联网搜索
+
+依次使用：你自己的搜索 key（Tavily、Brave、Exa，在 `/config` 里设置）→ 当前厂商自带的搜索 → Exa 的免费接口。用最后一种时搜索词会发给 exa.ai，首次使用会提示，可以在 `/config` 关闭。
+
+### MCP、skills、插件
+
+```sh
+hesperix mcp add docs https://example.com/mcp
+hesperix mcp import --from claude     # 从其他 Agent 导入
+hesperix plugin install owner/repo    # 固定到 commit，安装前列出全部内容
+```
+
+支持到什么程度见[兼容表](COMPATIBILITY.md)。
+
+### 在编辑器里用
+
+支持 [Agent Client Protocol](https://agentclientprotocol.com) 的编辑器可以把 `hesperix acp` 设为 Agent 命令。以 Zed 为例：
+
+```json
+{ "agent_servers": { "Hesperix": { "type": "custom", "command": "hesperix", "args": ["acp"] } } }
+```
+
+### 脚本和 CI
+
+`-p` 不能询问，需要确认的操作一律拒绝，所以要用 `--permission-mode` 和 `--allow` 预先放行。项目自带的 MCP 和 hooks 要加 `--trust-project` 才会加载。
+
+`-o json` 输出一个对象：`status`、`result`、`session_id`、`usage`、`cost_usd`（价格已知时）。`-o stream-json` 每行一个事件，最后一行是同样的对象。
+
+退出码：`0` 完成，`1` 出错，`2` 用法或配置有误，`3` 没有完成，`130` 中断。
+
+## 隐私
+
+没有遥测。只会连接：你配置的模型厂商；models.dev（公开的模型信息和价格，每天最多一次）；npm（检查新版本，每天最多一次，可在 `/config` 关闭）；你用到的搜索、网页和 MCP 服务器。会话保存在本机 `~/.hesperix`。
+
+## 已知限制
+
+- 没有沙箱：批准的命令以你的权限运行。
+- 花费是按公开价格估算的，以厂商账单为准。
+- supercode 的并行修改需要 git 仓库和 git 2.38 以上，否则改为逐个执行。
+
+[MIT](LICENSE) · 第三方许可证见 [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt)

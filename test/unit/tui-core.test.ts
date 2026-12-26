@@ -102,7 +102,7 @@ describe('colour fallback', () => {
   it('honours NO_COLOR and terminal hints', () => {
     expect(detectColorDepth({ NO_COLOR: '1', COLORTERM: 'truecolor' })).toBe('none')
     expect(detectColorDepth({ COLORTERM: 'truecolor' })).toBe('truecolor')
-    expect(detectColorDepth({ TERM: 'xterm-256color' })).toBe('256')
+    expect(detectColorDepth({ TERM: 'xterm-256color' })).toBe(process.platform === 'win32' ? 'truecolor' : '256')
     if (process.platform !== 'win32') expect(detectColorDepth({ TERM: 'linux' })).toBe('16')
   })
 })

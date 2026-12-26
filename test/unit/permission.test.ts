@@ -4,7 +4,7 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { PermissionEngine, suggestRule } from '../../src/permission/engine.ts'
 import { insideWorkspace } from '../../src/permission/paths.ts'
-import { isReadOnlyCommand, splitShell, unwrap, words } from '../../src/permission/shell.ts'
+import { dialect, isReadOnlyCommand, pathWords, splitShell, unwrap, words } from '../../src/permission/shell.ts'
 
 let root: string
 let outside: string
@@ -81,10 +81,38 @@ describe('engine', () => {
     expect(e.check(read('link/secret')).type).toBe('ask')
     expect(e.check(cmd('cat src/a.ts')).type).toBe('allow')
     expect(e.check(cmd(`cat ${outside}/secret`)).type).toBe('ask')
+    expect(e.check(cmd(`cat "${outside}/secret"`)).type).toBe('ask')
     expect(e.check(cmd('cat link/secret')).type).toBe('ask')
     expect(e.check(cmd('cat */secret')).type).toBe('ask')
     expect(e.check(cmd('cat ~/.ssh/id_rsa')).type).toBe('ask')
     expect(e.check(cmd('wc --files0-from=/etc/passwd')).type).toBe('ask')
+  })
+  it('reads Windows paths the way each shell would', () => {
+    const was = { ...dialect }
+    try {
+      dialect.windows = true
+      expect(pathWords('cat /c/Users/x "C:\\a b\\y"')).toEqual(expect.arrayContaining(['c:/Users/x', 'C:/a b/y']))
+      expect(pathWords('cat C:\\Users\\x src\\a.ts')).toEqual(expect.arrayContaining(['C:/Users/x', 'src/a.ts']))
+      // `\` does not escape a quote in PowerShell, so nothing is taken for harmless there.
+      dialect.posix = false
+      expect(isReadOnlyCommand('ls')).toBe(false)
+      expect(engine({ allow: ['Bash(echo *)'] }).check(cmd('echo hi')).type).toBe('ask')
+      expect(engine({ allow: ['Bash'] }).check(cmd('echo hi')).type).toBe('allow')
+    } finally {
+      Object.assign(dialect, was)
+    }
+  })
+  it('a rule for a directory outside holds when the way there is a link', () => {
+    const real = path.join(outside, 'real')
+    mkdirSync(real, { recursive: true })
+    writeFileSync(path.join(real, 'f'), '')
+    symlinkSync(real, path.join(outside, 'alias'))
+    symlinkSync(root, path.join(real, 'away'))
+    const at = path.join(outside, 'alias').split(path.sep).join('/').replace(/^\/?/, '/')
+    const e = new PermissionEngine({ root: path.join(root, 'src'), cwd: path.join(root, 'src') })
+    e.addRules({ allow: [`Read(/${at})`] }, 'test', root)
+    const t = (p: string) => e.check({ kind: 'read', paths: [path.join(outside, p)] }).type
+    expect([t('alias/f'), t('real/f'), t('secret'), t('alias/away/x')]).toEqual(['allow', 'allow', 'ask', 'ask'])
   })
   it('never lets anyone read the key file', () => {
     const e = engine({ allow: ['Read', 'Bash'] })

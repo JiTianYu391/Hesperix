@@ -16,7 +16,8 @@ describe('projects with their own configuration', () => {
     expect(existsSync(path.join(s.repo, 'mcp-started'))).toBe(false)
     p.write('\r')
     await p.waitFor('Run this MCP server?')
-    expect(p.screen()).toContain('mcp-server.mjs')
+    // A long path may be wrapped anywhere.
+    expect(p.screen().replace(/[│\s]/g, '')).toContain('mcp-server.mjsmodern')
     p.write('\r')
     await p.waitFor('SessionStart')
     expect(p.screen()).toContain('echo start >>')

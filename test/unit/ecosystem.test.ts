@@ -59,7 +59,7 @@ describe('sample project of several agents', () => {
   it('loads everything with the right precedence', async () => {
     const x = await open([], yes(), { cwd: path.join(repo, 'pkg') })
     const eco = x.eco!
-    expect(eco.instructions.map(i => path.relative(path.dirname(repo), i.file))).toEqual(['home/.claude/CLAUDE.md', 'repo/AGENTS.md', 'repo/CLAUDE.md', 'repo/pkg/AGENTS.md'])
+    expect(eco.instructions.map(i => path.relative(path.dirname(repo), i.file).split(path.sep).join('/'))).toEqual(['home/.claude/CLAUDE.md', 'repo/AGENTS.md', 'repo/CLAUDE.md', 'repo/pkg/AGENTS.md'])
     expect(eco.instructions[1]!.text).toContain('Use tabs.')
     expect([...eco.skills.values()].map(s => [s.name, s.description, s.auto])).toEqual([['deploy', 'Deploys the app (agents)', true], ['only-claude', 'Lives in .claude', true], ['mine', 'A skill of the user', false]])
     expect([...eco.agents.keys()]).toEqual(['reviewer', 'helper'])

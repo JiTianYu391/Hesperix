@@ -103,7 +103,7 @@ describe('project files of other agents', () => {
   it('doctor lists sources, replaced entries and server states', async () => {
     const r = await cli(['doctor'], s)
     expect(r.out).toMatch(/demo: not approved[\s\S]*is replaced by/)
-    expect(r.out).toContain('.agents/skills/deploy/SKILL.md')
+    expect(r.out).toContain(path.join('.agents/skills/deploy/SKILL.md'))
     expect(r.code).toBe(1)
   })
 })
@@ -112,7 +112,7 @@ describe('hesperix mcp', () => {
   it('adds, lists and removes servers', async () => {
     expect((await cli(['mcp', 'add', 'demo', '-e', 'A=1', '--', process.execPath, MCP_SERVER, 'legacy'], s)).code).toBe(0)
     const file = path.join(s.home, '.hesperix/mcp.json')
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     expect((await cli(['mcp', 'add', 'demo', '--', 'x'], s)).code).toBe(2)
     expect((await cli(['mcp', 'list'], s)).out).toMatch(/demo\s+connected · 5 tools/)
     fake.script = [{ calls: [{ name: 'mcp__demo__add', input: { a: 1, b: 2 } }] }, { text: 'three' }]
