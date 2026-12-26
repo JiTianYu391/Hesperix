@@ -17,6 +17,8 @@ export const adapterSchema = z.strictObject({
   cacheKey: z.strictObject({ body: z.string().optional(), header: z.string().optional() }).optional(),
   /** Minutes an unused cache entry lives, per the vendor's docs. */
   cacheMinutes: z.number().positive().optional(),
+  /** Defer rewriting warm tool history until context pressure warrants it. */
+  preservePrefix: z.boolean().optional(),
   eagerToolInput: z.boolean().optional(),
   /** OpenAI protocol: delta fields that hold reasoning text. */
   reasoningFields: z.array(z.string()).optional(),

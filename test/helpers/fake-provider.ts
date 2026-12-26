@@ -6,7 +6,7 @@ export interface Reply {
   thinking?: string
   text?: string
   calls?: { name: string; input: unknown; raw?: string }[]
-  usage?: { input: number; output: number; cached?: number }
+  usage?: { input: number; output: number; cached?: number; hit?: number }
   /** HTTP error instead of a reply. */
   status?: number
   body?: string
@@ -120,7 +120,7 @@ function openaiEvents(r: Reply, req: SeenRequest, n: number): string[] {
   })
   if (r.cut) return out
   ev({}, r.stop ?? (r.calls?.length ? 'tool_calls' : 'stop'))
-  out.push(`data: ${JSON.stringify({ id: `c${n}`, object: 'chat.completion.chunk', created: 0, model: req.body.model, choices: [], usage: { prompt_tokens: usage.input, completion_tokens: usage.output, total_tokens: usage.input + usage.output, ...(usage.cached === undefined ? {} : { prompt_tokens_details: { cached_tokens: usage.cached } }) } })}\n\n`)
+  out.push(`data: ${JSON.stringify({ id: `c${n}`, object: 'chat.completion.chunk', created: 0, model: req.body.model, choices: [], usage: { prompt_tokens: usage.input, completion_tokens: usage.output, total_tokens: usage.input + usage.output, ...(usage.hit === undefined ? {} : { prompt_cache_hit_tokens: usage.hit }), ...(usage.cached === undefined ? {} : { prompt_tokens_details: { cached_tokens: usage.cached } }) } })}\n\n`)
   out.push('data: [DONE]\n\n')
   return out
 }

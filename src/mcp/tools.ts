@@ -28,6 +28,15 @@ export function toOutput(r: { content?: unknown; structuredContent?: unknown; is
   return { text: shorten(text.join('\n') || (images.length ? '(image)' : '(no output)'), MAX_TEXT, ctx, 'ask for less at a time'), ...(images.length ? { images } : {}), ...(r.isError ? { isError: true } : {}) }
 }
 
+// Some servers serialize schema objects in a different order on each connection.
+// Sort object keys only. Array order (including tuple schemas) can be significant.
+function stableSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableSchema)
+  if (!value || typeof value !== 'object') return value
+  const obj = value as Record<string, unknown>
+  return Object.fromEntries(Object.keys(obj).sort().map(k => [k, stableSchema(obj[k])]))
+}
+
 function wrap(m: McpManager, server: string, t: McpTool): Tool {
   const name = toolName(server, t.name)
   const { $schema: _, ...schema } = t.inputSchema as JsonSchema & { $schema?: unknown }
@@ -36,7 +45,7 @@ function wrap(m: McpManager, server: string, t: McpTool): Tool {
     name,
     label: `${server} · ${t.title ?? t.name}`,
     description: `[MCP server ${server}] ${about.length > 2048 ? `${about.slice(0, 2048)}…` : about}`,
-    schema: { type: 'object', properties: {}, ...schema },
+    schema: stableSchema({ type: 'object', properties: {}, ...schema }) as JsonSchema,
     parse: i => i,
     title: (i: Record<string, unknown>) => JSON.stringify(i).slice(0, 200),
     access: () => ({ kind: 'tool', name }),

@@ -683,7 +683,7 @@ export class Runtime {
     this.lastMode = 'default'
     this.lastDay = ''
     this.lastSuper = 'off'
-    if (from) this.agent.load(from.messages, from.prefix)
+    if (from) this.agent.load(from.messages, from.prefix, from.lastAssistantAt)
     if (this.selected) this.store.set({ model: this.selected.ref })
   }
   sessions() {

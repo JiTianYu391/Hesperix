@@ -32,6 +32,7 @@
         "cacheReadFields": [
           "prompt_cache_hit_tokens"
         ],
+        "preservePrefix": true,
         "cacheMinutes": 120
       }
     },
@@ -48,6 +49,7 @@
       },
       "adapter": {
         "thinking": "enabled",
+        "preservePrefix": true,
         "cacheMinutes": 120
       }
     }

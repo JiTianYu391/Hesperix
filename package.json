@@ -1,6 +1,6 @@
 {
   "name": "hesperix",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Open-source terminal coding agent. Bring your own model, reuse your existing Agent Skills, MCP servers and hooks. 开源终端编程 Agent。",
   "type": "module",
   "license": "MIT",

@@ -138,6 +138,13 @@ describe('vendor settings', () => {
     expect(b.cache_control).toEqual({ type: 'ephemeral' })
     expect(b.messages.map(m => JSON.stringify(m.content).includes('cache_control'))).toEqual([true, false, false])
   })
+  it('shares the last tool boundary across system prompts only for supporting endpoints', () => {
+    const tools = ['read', 'edit'].map(name => ({ name, description: name, schema: { type: 'object' } }))
+    const body = buildAnthropicBody({ ...req('anthropic'), tools })
+    expect(body.tools?.map(t => t.cache_control)).toEqual([undefined, { type: 'ephemeral' }])
+    const endpoint = resolveEndpoint('d', { preset: 'deepseek', variant: 'anthropic' }, 'k')
+    expect(JSON.stringify(buildAnthropicBody({ ...req('deepseek'), endpoint, tools }))).not.toContain('cache_control')
+  })
   it('sends the conversation ID where the vendor wants it', () => {
     expect(buildOpenAIBody(req('openai')).prompt_cache_key).toBe('conv-1')
     expect(buildOpenAIBody(req('kimi')).prompt_cache_key).toBe('conv-1')
@@ -327,4 +334,63 @@ it('says what a switch costs while the cache is warm', async () => {
   expect(rt.switchCost()).toMatch(/50k tokens.*\$0\.090/)
   rt.agent.cache.newest = { input: 50_000, output: 10 }
   expect(rt.switchCost()).toBeUndefined()
+})
+
+describe('reusing cached prefixes across tool calls and restarts', () => {
+  it('replays exact DeepSeek argument bytes and reasoning after resume and uses native hit counters', async () => {
+    const raw = '{ "path" : "a\\u002etxt" }'
+    const rt = await start([
+      { thinking: 'checking', calls: [{ name: 'read', input: {}, raw }] },
+      { text: 'ok', usage: { input: 100, output: 7, cached: 0, hit: 82 } },
+      { text: 'again' },
+    ])
+    const adapter = resolveEndpoint('d', { preset: 'deepseek' }, 'k').adapter
+    rt.selected!.endpoint.adapter = adapter
+    await rt.run(userText('check'), never)
+    expect(rt.agent.cache.newest?.cacheRead).toBe(82)
+    const body = fake.requests[1]!.body
+    expect(body.messages[2]).toMatchObject({ reasoning_content: 'checking', tool_calls: [{ function: { arguments: raw } }] })
+    expect(body.messages[3].content).toContain('alpha')
+    const b = await again()
+    b.selected!.endpoint.adapter = adapter
+    b.resume(rt.store.file)
+    await b.run(userText('continue'), never)
+    isPrefix(parts(body), parts(fake.requests[2]!.body))
+  })
+
+  it('keeps large warm tool results on resume, and prunes after idle expiry', async () => {
+    const rt = await start([{ text: 'first' }, { text: 'second' }, { text: 'pressure' }, { text: 'third' }], 'openai', { input: 1, output: 1, cacheRead: 0.25 })
+    const adapter = resolveEndpoint('d', { preset: 'deepseek' }, 'k').adapter
+    rt.selected!.endpoint.adapter = adapter
+    const history: Message[] = [userText('question')]
+    for (const id of ['a', 'b', 'c']) history.push(
+      { role: 'assistant', blocks: [{ type: 'tool_call', id, name: 'read', input: { path: id } }] },
+      { role: 'user', blocks: [{ type: 'tool_result', id, name: 'read', text: id.repeat(45_000) }] },
+    )
+    expect(planPrune(history, { price: rt.selected!.info.price, cold: false, further: 3 })).toBeDefined()
+    for (const m of history) rt.store.message(m)
+    rt.agent.load([...history])
+    await rt.run(userText('first'), never)
+    const first = fake.requests[0]!.body
+    expect(first.messages[3].content).toHaveLength(45_000)
+    const b = await again()
+    b.selected!.endpoint.adapter = adapter
+    b.resume(rt.store.file)
+    await b.run(userText('more'), never)
+    isPrefix(parts(first), parts(fake.requests[1]!.body))
+    // Even a warm history should make room before an otherwise necessary compaction.
+    const pressure = await again()
+    pressure.selected!.endpoint.adapter = adapter
+    pressure.selected!.info.context = 45_000
+    pressure.agent.load([...history])
+    await pressure.run(userText('pressure'), never)
+    expect(fake.requests[2]!.body.messages[3].content).toContain(REMOVED)
+    const c = await again()
+    c.selected!.endpoint.adapter = adapter
+    const file = rt.store.file
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/"at":\d+/g, '"at":1'))
+    c.resume(file)
+    await c.run(userText('cold'), never)
+    expect(fake.requests[3]!.body.messages[3].content).toContain(REMOVED)
+  })
 })

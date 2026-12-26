@@ -105,6 +105,7 @@ export class Agent {
   /** Fingerprint of system prompt and tools the stored history was made with. */
   private prefix: string | undefined
   private resumed = false
+  private resumedAt: number | undefined
   private readonly queue: UserMessage[] = []
   private repeat = { key: '', n: 0 }
 
@@ -121,7 +122,8 @@ export class Agent {
     return this.lastUsed || undefined
   }
 
-  load(messages: Message[], prefix?: string): void {
+  load(messages: Message[], prefix?: string, lastAssistantAt?: number): void {
+    this.resumedAt = lastAssistantAt
     this.messages = messages
     this.reads.clear()
     this.cache.expectMiss()
@@ -189,7 +191,7 @@ export class Agent {
       let overflow = false
       let stopHooks = 0
       for (;;) {
-        this.prune(usage.input > 0 ? 0 : 1)
+        this.prune(steps === 0)
         await this.o.gate?.()
         if (signal.aborted) return finish('aborted')
         if (steps >= (this.o.maxSteps ?? Number.POSITIVE_INFINITY)) {
@@ -364,17 +366,22 @@ export class Agent {
       messages = messages.map(m => bare.get(m) ?? m)
     }
     this.resumed = false
+    this.resumedAt = undefined
     if (this.prefix !== hash) this.o.store?.prefix(hash)
     this.prefix = hash
     return messages
   }
 
   /** Takes old tool results out of the history when that costs less than keeping them. */
-  private prune(turnStart: number): void {
+  private prune(turnStart: boolean): void {
     const t = this.o.target()
-    const idle = Date.now() - (this.cache.lastAt ?? 0)
+    const last = this.resumed ? this.resumedAt : this.cache.lastAt
+    const cold = turnStart && last !== undefined && Date.now() - last > (t.endpoint.adapter.cacheMinutes ?? 5) * 60_000
+    // Preserve a recent session's first replay and providers' cheap cached prefixes.
+    // Under context pressure, still try pruning before a full compaction.
+    if (!cold && (this.resumed || t.endpoint.adapter.preservePrefix) && this.contextUsed < this.compactAt()) return
     // What has run for long tends to go on for as long again.
-    const plan = planPrune(this.messages, { price: t.model.price, further: Math.min(60, Math.max(3, this.cache.requests)), cold: turnStart === 1 && idle > (t.endpoint.adapter.cacheMinutes ?? 5) * 60_000 })
+    const plan = planPrune(this.messages, { price: t.model.price, further: Math.min(60, Math.max(3, this.cache.requests)), cold })
     if (!plan) return
     const texts: Record<string, string> = {}
     for (const m of this.messages)

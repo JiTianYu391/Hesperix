@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ripple, RIPPLE_MS, rippleRadius, rippleDistance, shimmer } from '../../src/tui/animation.ts'
+import { logo } from '../../src/tui/app/logo.ts'
 import { Attr, CellBuffer } from '../../src/tui/buffer.ts'
 import { contrast, detectColorDepth, hex, sgrColor, shownAs, to16, to256 } from '../../src/tui/color.ts'
 import { diffFrames } from '../../src/tui/diff.ts'
@@ -208,4 +209,24 @@ describe('ripple', () => {
   it('shimmer never changes the text', () => {
     for (let t = 0; t < 2000; t += 33) expect(lineText(shimmer('正在航行…', t, 1, 2, 1500))).toBe('正在航行…')
   })
+})
+
+it('draws the moth in one contrasting color and keeps the header inside the terminal', () => {
+  const header = logo({ version: 'dev', cwd: '/项目/'.repeat(40) })
+  for (const t of [DARK, LIGHT]) {
+    const lines = header(80, t)
+    expect(lines).toHaveLength(6)
+    expect(lines.map(l => l[0]!.style?.fg)).toEqual(Array(6).fill(t.accent))
+    expect(contrast(t.accent, t.background)).toBeGreaterThan(4.5)
+    for (const l of lines) {
+      const art = l[0]!.text.slice(1, -3)
+      expect(art).toHaveLength(20)
+      expect(art).toBe([...art].reverse().join(''))
+    }
+    for (const width of [24, 43, 44, 80]) {
+      const rows = header(width, t)
+      expect(rows.map(lineText).join('')).toContain('Hesperix')
+      expect(rows.every(l => lineWidth(l) <= width)).toBe(true)
+    }
+  }
 })

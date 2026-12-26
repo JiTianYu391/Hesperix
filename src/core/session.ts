@@ -26,6 +26,8 @@ export interface LoadedSession {
   effort?: string | null
   /** Fingerprint of the system prompt and tools of the last request. */
   prefix?: string
+  /** Last model response, excluding local user and tool activity. */
+  lastAssistantAt?: number
 }
 export interface SessionInfo {
   id: string
@@ -127,9 +129,11 @@ export function loadSession(file: string): LoadedSession {
     }
     if (e.t === 'meta') s.id = e.id
     else if (e.t === 'msg') {
+      if (e.m.role === 'assistant') s.lastAssistantAt = e.at
       s.messages.push(e.m)
       s.history.push({ message: e.m })
     } else if (e.t === 'compact') {
+      s.lastAssistantAt = undefined
       s.messages = [...e.messages]
       s.history.push({ compacted: true })
     } else if (e.t === 'prune') s.messages = replaceResults(s.messages, e.texts)

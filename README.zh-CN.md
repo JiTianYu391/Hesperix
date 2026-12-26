@@ -1,10 +1,10 @@
-# Hesperix
+# <img src="https://raw.githubusercontent.com/JiTianYu391/Hesperix/main/docs/hesperix.svg" width="50" alt=""> Hesperix
 
 开源终端编程 Agent：自带模型，复用你已有的 Agent Skills、MCP 服务器和 hooks。
 
 [English](README.md) · [兼容表](COMPATIBILITY.md) · [参与开发](CONTRIBUTING.md)
 
-> 0.1.1 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
+> 0.1.2 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
 
 - **自带模型**：DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、火山方舟、硅基流动、Anthropic、OpenAI、Gemini、xAI、Mistral、OpenRouter，本机的 Ollama 和 LM Studio，以及任何 OpenAI 或 Anthropic 兼容接口。模型列表从厂商实时获取。
 - **复用现有配置**：直接读取 `CLAUDE.md`、`AGENTS.md`、`.claude/`、`.agents/`、`.mcp.json`、hooks、子 Agent 和插件，只读不写。

@@ -238,3 +238,13 @@ describe('MCP tools', () => {
     expect(toOutput({ content: [{ type: 'text', text: 'y'.repeat(200_000) }] }, noKeep).text.length).toBeLessThan(61_000)
   })
 })
+
+it('normalizes shuffled MCP schema keys without reordering tuples or enum values', () => {
+  const schema = (properties: object) => mcpTools({ servers: [{
+    status: 'ready', config: { name: 's' }, tools: [{ name: 't', inputSchema: { type: 'object', properties } }],
+  }] } as unknown as McpManager)[0]!.schema
+  const one = schema({ z: { type: 'string', enum: ['z', 'a'] }, a: {} })
+  const two = schema({ a: {}, z: { enum: ['z', 'a'], type: 'string' } })
+  expect(JSON.stringify(one)).toEqual(JSON.stringify(two))
+  expect(one.properties).toMatchObject({ z: { enum: ['z', 'a'] } })
+})

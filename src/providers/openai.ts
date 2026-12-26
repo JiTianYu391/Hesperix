@@ -12,6 +12,8 @@ type Param = Record<string, unknown>
 interface OwnRaw {
   reasoning?: string
   details?: unknown[]
+  /** Preserve whitespace and escapes when the wire JSON differs from JSON.stringify. */
+  arguments?: { id: string; json: string }[]
 }
 
 export function toOpenAIMessages(system: string, messages: Message[], a: AdapterConfig, key: string): Param[] {
@@ -19,12 +21,19 @@ export function toOpenAIMessages(system: string, messages: Message[], a: Adapter
   for (const m of messages) {
     if (m.role === 'assistant') {
       const text = m.blocks.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('')
-      const calls = m.blocks.flatMap(b => (b.type === 'tool_call' ? [{ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } }] : []))
+      const raw = m.raw?.endpoint === key ? (m.raw.content as OwnRaw) : undefined
+      const calls = m.blocks.flatMap(b => {
+        if (b.type !== 'tool_call') return []
+        const saved = raw?.arguments?.find(a => a.id === b.id)?.json
+        const canonical = JSON.stringify(b.input)
+        const parsed = saved ? parseArgs(saved) : undefined
+        const args = parsed && !parsed.invalid && JSON.stringify(parsed.input) === canonical ? saved : canonical
+        return [{ id: b.id, type: 'function', function: { name: b.name, arguments: args } }]
+      })
       if (!text && !calls.length) continue
       const msg: Param = { role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) }
       const field = a.replayReasoning
       if (field) {
-        const raw = m.raw?.endpoint === key ? (m.raw.content as OwnRaw) : undefined
         const thinking = raw?.reasoning ?? m.blocks.flatMap(b => (b.type === 'thinking' ? [b.text] : [])).join('\n')
         if (field === 'reasoning_details') {
           if (raw?.details?.length) msg.reasoning_details = raw.details
@@ -122,7 +131,7 @@ const STOP: Record<string, StopReason> = { stop: 'end', tool_calls: 'tool_use', 
 
 function usageOf(u: Param, a: AdapterConfig): Usage {
   const d = u.prompt_tokens_details as Param | undefined
-  const read = [d?.cached_tokens, ...(a.cacheReadFields ?? []).map(f => u[f]), u.cached_tokens].find((x): x is number => typeof x === 'number')
+  const read = [...(a.cacheReadFields ?? []).map(f => u[f]), d?.cached_tokens, u.cached_tokens].find((x): x is number => typeof x === 'number')
   const write = [d?.cache_write_tokens, d?.cache_creation_input_tokens].find((x): x is number => typeof x === 'number')
   // Zero is a figure, absent means the vendor does not say.
   return { input: Number(u.prompt_tokens ?? 0), output: Number(u.completion_tokens ?? 0), ...(read !== undefined ? { cacheRead: read } : {}), ...(write ? { cacheWrite: write } : {}) }
@@ -215,8 +224,13 @@ async function* stream(req: ChatRequest): AsyncIterable<StreamEvent> {
     const blocks: Block[] = []
     if (thinking) blocks.push({ type: 'thinking', text: thinking, ms: thinkMs })
     if (text) blocks.push({ type: 'text', text })
-    for (const c of calls) blocks.push({ type: 'tool_call', id: c.id, name: c.name, ...parseArgs(c.json) })
     const raw: OwnRaw = { ...(thinking ? { reasoning: thinking } : {}), ...(details.length ? { details } : {}) }
+    for (const c of calls) {
+      const parsed = parseArgs(c.json)
+      blocks.push({ type: 'tool_call', id: c.id, name: c.name, ...parsed })
+      if (!parsed.invalid && c.json.trim() && c.json !== JSON.stringify(parsed.input))
+        (raw.arguments ??= []).push({ id: c.id, json: c.json })
+    }
     const message: AssistantMessage = {
       role: 'assistant', blocks, model: req.model.id, stop: calls.length && finish !== 'length' ? 'tool_use' : (STOP[finish] ?? 'other'), ...(usage ? { usage } : {}),
       raw: { endpoint: endpointKey(req.endpoint), model: req.model.id, content: raw },

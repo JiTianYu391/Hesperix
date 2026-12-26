@@ -77,7 +77,7 @@ export function buildAnthropicBody(req: ChatRequest): Anthropic.MessageCreatePar
     system: a.cacheControl ? [{ type: 'text', text: req.system, cache_control: MARK }] : req.system,
     messages: a.cacheControl ? marked(messages) : messages,
     ...(req.tools.length
-      ? { tools: req.tools.map(t => ({ name: t.name, description: t.description, input_schema: t.schema as Anthropic.Tool.InputSchema, ...(a.eagerToolInput ? { eager_input_streaming: true } : {}) })) }
+      ? { tools: req.tools.map((t, i) => ({ name: t.name, description: t.description, input_schema: t.schema as Anthropic.Tool.InputSchema, ...(a.cacheControl && i === req.tools.length - 1 ? { cache_control: MARK } : {}), ...(a.eagerToolInput ? { eager_input_streaming: true } : {}) })) }
       : {}),
     ...(thinking ? { thinking: thinking as Anthropic.ThinkingConfigParam } : {}),
     ...(effort && effort !== 'off' ? { output_config: { effort: effort as 'high' } } : {}),
