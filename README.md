@@ -23,7 +23,7 @@ hesperix                    # run it in your project
 
 To try it without installing: `npx hesperix`.
 
-> Until it is published to npm, run it from source:
+> To run it from source:
 > ```sh
 > git clone https://github.com/JiTianYu391/Hesperix.git && cd Hesperix
 > npm ci && npm run build && npm link

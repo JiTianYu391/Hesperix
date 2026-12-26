@@ -23,7 +23,7 @@ hesperix                    # 在你的项目目录里运行
 
 不安装直接试用：`npx hesperix`。
 
-> 尚未发布到 npm 时，请从源码运行：
+> 从源码运行：
 > ```sh
 > git clone https://github.com/JiTianYu391/Hesperix.git && cd Hesperix
 > npm ci && npm run build && npm link
