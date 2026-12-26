@@ -64,7 +64,7 @@ describe('sample project of several agents', () => {
     expect([...eco.skills.values()].map(s => [s.name, s.description, s.auto])).toEqual([['deploy', 'Deploys the app (agents)', true], ['only-claude', 'Lives in .claude', true], ['mine', 'A skill of the user', false]])
     expect([...eco.agents.keys()]).toEqual(['reviewer', 'helper'])
     expect([...eco.commands.values()].map(c => [c.name, c.description])).toEqual([['fix', 'Fixes an issue (hesperix)'], ['git:sync', 'Sync the branch.']])
-    const notes = eco.report.notes.map(n => `${n.source} ${n.text}`).join('\n')
+    const notes = eco.report.notes.map(n => `${n.source} ${n.text}`.replaceAll('\\', '/')).join('\n')
     for (const want of [/claude\/skills\/deploy\/SKILL\.md skill "deploy" is replaced by .*\.agents/, /home\/\.agents\/skills\/deploy.* is replaced/, /broken.*no description/, /only-claude.*ignored: model/, /reviewer.*bypassPermissions.*ignored/, /commands\/fix\.md command "fix" is replaced by .*\.hesperix/, /hook event Notification is not supported/, /permissions\).*defaultMode/, /refers back/]) expect(notes).toMatch(want)
     await x.mcp!.settled(15_000)
     const doc = doctorText(x)

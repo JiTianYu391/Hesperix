@@ -17,7 +17,7 @@ describe('projects with their own configuration', () => {
     p.write('\r')
     await p.waitFor('Run this MCP server?')
     // A long path may be wrapped anywhere.
-    expect(p.screen().replace(/[│\s]/g, '')).toContain('mcp-server.mjsmodern')
+    expect(p.screen().replace(/[│\s"]/g, '')).toContain('mcp-server.mjsmodern')
     p.write('\r')
     await p.waitFor('SessionStart')
     expect(p.screen()).toContain('echo start >>')

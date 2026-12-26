@@ -86,7 +86,10 @@ export class Worktrees {
       const index = path.resolve(dir, await this.git(dir, ['rev-parse', '--git-path', 'index']))
       // The real index spares git from hashing unchanged files again.
       if (existsSync(index)) copyFileSync(index, file)
-      await this.git(dir, ['add', '-A', '--', '.', ...(this.links.get(dir) ?? []).map(l => `:(exclude,top,literal)${l}`)], { env })
+      await this.git(dir, ['add', '-A', '--', '.'], { env })
+      // Taken out afterwards: naming them as exclusions fails where git sees a link as an ignored directory (Windows).
+      const links = this.links.get(dir) ?? []
+      if (links.length) await this.git(dir, ['update-index', '--force-remove', '-z', '--stdin'], { env, stdin: `${links.join('\0')}\0` })
       return this.git(dir, ['write-tree'], { env })
     })
   }

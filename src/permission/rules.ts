@@ -120,8 +120,8 @@ export function matchPath(spec: string, target: string, base: string, cwd: strin
   const dir = globToRegExp(`${pattern.replace(/\/$/, '')}/**`)
   const roots = [path.resolve(root), resolveReal(root)]
   const hit = (t: string) => roots.some(r => isInside(r, t) && (!pattern || re.test(posix(path.relative(r, t))) || dir.test(posix(path.relative(r, t)))))
-  // Allowing needs both the given and the resolved path to match; refusing needs either.
-  return kind === 'allow' ? candidates.every(hit) : candidates.some(hit)
+  // Allowing is judged by where the path really leads; refusing needs either to match.
+  return kind === 'allow' ? hit(real) : candidates.some(hit)
 }
 
 export function matchCommand(spec: string, command: string): boolean {

@@ -329,6 +329,8 @@ describe('worktrees', () => {
     put('node_modules/p/index.js', '1')
     put('gone/deep/x.txt', 'x')
     put('run.sh', '#!/bin/sh\n')
+    // Windows has no executable bit.
+    const modes = process.platform !== 'win32'
     const w = (await Worktrees.open(repo))!
     const base = await w.tree(repo)
     const commit = await w.commit(base)
@@ -339,14 +341,14 @@ describe('worktrees', () => {
     writeFileSync(path.join(dir, 'ünï 名.txt'), 'u')
     execFileSync('chmod', ['+x', path.join(dir, 'run.sh')])
     const tree = await w.tree(dir)
-    expect((await w.changes(base, tree)).map(c => `${c.status} ${c.path}`)).toEqual(['A bin.dat', 'D gone/deep/x.txt', 'M run.sh', 'A ünï 名.txt'])
+    expect((await w.changes(base, tree)).map(c => `${c.status} ${c.path}`)).toEqual(['A bin.dat', 'D gone/deep/x.txt', ...(modes ? ['M run.sh'] : []), 'A ünï 名.txt'])
     put('b.txt', 'changed meanwhile\n')
     const ours = await w.tree(repo)
     const m = await w.merge(commit, ours, tree)
     expect(m.conflicts).toEqual([])
     await w.apply(ours, m.tree)
     expect([...readFileSync(path.join(repo, 'bin.dat'))]).toEqual([0, 255, 1, 2])
-    expect([existsSync(path.join(repo, 'gone')), get('b.txt'), get('ünï 名.txt'), statSync(path.join(repo, 'run.sh')).mode & 0o100]).toEqual([false, 'changed meanwhile\n', 'u', 0o100])
+    expect([existsSync(path.join(repo, 'gone')), get('b.txt'), get('ünï 名.txt'), !modes || !!(statSync(path.join(repo, 'run.sh')).mode & 0o100)]).toEqual([false, 'changed meanwhile\n', 'u', true])
     await w.close()
     // Removing the copy must not follow the link.
     expect(get('node_modules/p/index.js')).toBe('1')
