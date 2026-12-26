@@ -19,7 +19,7 @@ import type { KeyEvent } from '../input.ts'
 import type { Screen } from '../screen.ts'
 import { themeFor } from '../theme.ts'
 import { type Completion, rank, type Suggestion, tokenAt } from './complete.ts'
-import { type Dialog, editKey, PermissionDialog, type Question, PickDialog, type PickOptions, PromptDialog, type PromptOptions, SliderDialog } from './dialogs.ts'
+import { type Dialog, PageDialog, editKey, PermissionDialog, type Question, PickDialog, type PickOptions, PromptDialog, type PromptOptions, SliderDialog } from './dialogs.ts'
 import { Editor } from './editor.ts'
 import { type Entry, entriesOf, make, type ToolEntry } from './entries.ts'
 import { Glow } from './glow.ts'
@@ -162,6 +162,26 @@ export class UI {
     this.transcript.push(make.notice(level, text))
     this.bump()
   }
+  page(title: string, content: string | Entry | (() => string), shortcuts = true): PageDialog {
+    let last: Entry | undefined
+    const entry = () => {
+      const value = typeof content === 'function' ? content() : content
+      if (typeof value !== 'string') return value
+      if (last?.kind !== 'markdown' || last.text !== value) last = make.markdown(value)
+      return last
+    }
+    const page = new PageDialog(title, entry, () => {
+      this.dialogs = this.dialogs.filter(d => d !== page)
+      this.bump()
+    })
+    page.shortcuts = shortcuts
+    // A slow command (e.g. git diff) may finish after a permission request arrives.
+    const at = this.dialogs.findIndex(d => d.kind === 'permission')
+    this.dialogs.splice(at < 0 ? this.dialogs.length : at, 0, page)
+    this.completion = null
+    this.bump()
+    return page
+  }
   print(markdown: string): void {
     this.transcript.push(make.markdown(markdown))
     this.transcript.toBottom()
@@ -186,6 +206,7 @@ export class UI {
       })
       // Questions from parallel agents wait behind the one on screen.
       if (first) this.dialogs.unshift(d)
+      else if (d.kind !== 'permission' && this.dialog?.kind === 'permission') this.dialogs.unshift(d)
       else this.dialogs.push(d)
       this.completion = null
       this.bump()
@@ -639,6 +660,12 @@ export class UI {
       if (k === 'ctrl+c') {
         if (d.kind === 'permission') this.interrupt()
         return d.cancel()
+      }
+      if (d.kind === 'page' && !d.copy && d.shortcuts && e.text?.startsWith('/') && !ed.text) {
+        d.cancel()
+        this.editor.insert(e.text)
+        void this.complete()
+        return
       }
       // A question that pops up mid-sentence must not swallow the keys as an answer.
       const typing = d.kind === 'permission' && Date.now() - this.lastTyped < TYPING_MS && !!e.text

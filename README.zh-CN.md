@@ -4,7 +4,7 @@
 
 [English](README.md) · [兼容表](COMPATIBILITY.md) · [参与开发](CONTRIBUTING.md)
 
-> 0.1.3 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
+> 0.2.0 早期版本。Claude Agent 已用 Haiku 5.5 实测本机登录、模型探测和工具调用。其他供应商的测试主要使用模拟服务器。遇到问题请提 issue。
 
 - **自带模型**：DeepSeek、Kimi、智谱 GLM、通义千问、MiniMax、火山方舟、硅基流动、Anthropic、OpenAI、Gemini、xAI、Mistral、OpenRouter，本机的 Ollama 和 LM Studio，以及任何 OpenAI 或 Anthropic 兼容接口。模型列表从厂商实时获取。
 - **复用现有配置**：直接读取 `CLAUDE.md`、`AGENTS.md`、`.claude/`、`.agents/`、`.mcp.json`、hooks、子 Agent 和插件，只读不写。
@@ -30,6 +30,18 @@ hesperix                    # 在你的项目目录里运行
 > ```
 
 首次启动会引导你选择供应商、填写 key。也可以用环境变量（如 `DEEPSEEK_API_KEY`），或运行 `hesperix provider add`。key 存在 `~/.hesperix/credentials.json`，仅本人可读，不写进日志和会话文件。
+
+在 `/provider` 中选择 OpenAI，也可以运行以下命令。三种配置可同时保留。
+
+| 命令 | 登录方式和接口 |
+| --- | --- |
+| `hesperix provider add openai --variant api` | API 密钥，Chat Completions（沿用原默认值） |
+| `hesperix provider add openai --variant responses` | API 密钥，Responses |
+| `hesperix provider add openai --variant chatgpt` | ChatGPT 账号，Responses |
+
+用同一台设备的浏览器完成 [ChatGPT 授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)。登录面板按 `c` 可复制链接。凭据保存在 `~/.hesperix/chatgpt/`，到期前自动刷新。运行 `hesperix provider remove openai-chatgpt` 撤销会话，保留本机注册信息以便再次登录。套餐用量以账号为准，默认不套用 API 单价。
+
+任务运行时可打开 `/usage`、`/help`、`/doctor` 和 `/diff` 独立面板。滚轮或 PgUp/PgDn 翻页，Esc 关闭。供应商、模型和思考强度也可以随时切换，后续请求生效。`/clear`、`/resume` 和 `/compact` 需等任务结束。
 
 使用 Claude Agent 时，先在本机运行 `claude auth login`，再运行 `hesperix provider add claude-agent`。用 `hesperix provider test claude-agent` 检查连接。Claude CLI 管理登录，Hesperix 负责工具调用、权限、hooks 和会话历史。
 

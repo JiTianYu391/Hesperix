@@ -277,4 +277,40 @@ export class SliderDialog {
   }
 }
 
-export type Dialog = PickDialog<any> | PromptDialog | PermissionDialog | SliderDialog
+export class PageDialog {
+  readonly kind = 'page'
+  shortcuts = true
+  copy?: () => void
+  closed: Promise<void>
+  scroll = 0
+  rows = 0
+  height = 1
+  title: string
+  entry: () => import('./entries.ts').Entry
+  cancel!: () => void
+  constructor(title: string, entry: PageDialog['entry'], cancel: () => void) {
+    this.title = title
+    this.entry = entry
+    this.closed = new Promise(resolve => {
+      this.cancel = () => { cancel(); resolve() }
+    })
+  }
+  move(n: number) {
+    this.scroll = Math.max(0, Math.min(this.rows - this.height, this.scroll + n))
+  }
+  onKey(e: KeyEvent): boolean {
+    if (this.copy && e.text === 'c') { this.copy(); return true }
+    const page = Math.max(1, this.height - 1)
+    if (e.name === 'escape' || e.name === 'enter' || e.text === 'q') this.cancel()
+    else if (e.name === 'home') this.move(-this.rows)
+    else if (e.name === 'end') this.move(this.rows)
+    else if (e.name === 'up') this.move(-1)
+    else if (e.name === 'down') this.move(1)
+    else if (e.name === 'pageup') this.move(-page)
+    else if (e.name === 'pagedown') this.move(page)
+    else return false
+    return true
+  }
+}
+
+export type Dialog = PageDialog | PickDialog<any> | PromptDialog | PermissionDialog | SliderDialog

@@ -16,6 +16,7 @@ export interface Endpoint {
   modelsURL: string
   modelsDocumented: boolean
   apiKey: string | undefined
+  chatgpt?: boolean
   keyless: boolean
   headers: Record<string, string>
   adapter: AdapterConfig
@@ -105,6 +106,13 @@ export function resolveEndpoint(id: string, entry: ProviderEntry, key?: string):
   }
   const p = findPreset(entry.preset)
   if (!p) throw new Error(L(`没有名为 ${entry.preset} 的预设`, `No preset named ${entry.preset}`))
+  if (entry.preset === 'openai' && entry.variant === 'chatgpt') {
+    if (entry.baseURL || entry.headers || key) throw new Error('ChatGPT login requires the official OpenAI endpoint without custom credentials')
+    const baseURL = 'https://api.openai.com/v1'
+    return { id, name: 'OpenAI · ChatGPT', protocol: 'openai', chatgpt: true, baseURL, modelsURL: baseURL + '/models',
+      modelsDocumented: true, apiKey: undefined, keyless: true, headers: {}, modelsDev: ['openai'],
+      adapter: { responses: true, routeByPrefix: true, preservePrefix: true, cacheMinutes: 30, effortParam: 'reasoning.effort' } }
+  }
   const v = p.variants.find(v => v.id === entry.variant) ?? p.variants[0]!
   if (v.protocol === 'claude-agent') return localAgent(id, p.name, v.modelsDev ?? p.modelsDev)
   const baseURL = clean(entry.baseURL ?? fillURL(v, entry.params))
@@ -127,12 +135,13 @@ export function availableEndpoints(cfg: Config): Endpoint[] {
     try {
       const e = resolveEndpoint(id, entry)
       if (e.apiKey || e.keyless) out.push(e)
-      if (entry.preset) seen.add(entry.preset)
+      // Additional OpenAI modes must not hide the default OPENAI_API_KEY endpoint.
+      if (entry.preset && !(entry.preset === 'openai' && entry.variant && entry.variant !== 'api')) seen.add(entry.preset)
     } catch {
       // A broken entry is reported by /doctor; it must not hide the others.
     }
   }
-  for (const p of loadPresets().presets) if (!seen.has(p.id) && envKey(p)) out.push(resolveEndpoint(p.id, { preset: p.id }))
+  for (const p of loadPresets().presets) if (!(p.id in cfg.providers) && !seen.has(p.id) && envKey(p)) out.push(resolveEndpoint(p.id, { preset: p.id }))
   return out
 }
 

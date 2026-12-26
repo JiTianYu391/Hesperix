@@ -27,14 +27,14 @@ export function builtinCommands(ui: UI): Command[] {
   const { rt } = ui
   const add = (name: string, description: string, f: Command['run'], o: Partial<Command> = {}): Command => ({ name, description, run: f, ...o })
   return [
-    add('help', L('命令和按键', 'commands and keys'), () => ui.print(`## ${L('命令', 'Commands')}\n${ui.commands.map(c => `- \`/${c.name}${c.args ? ` ${c.args}` : ''}\` — ${c.description}`).join('\n')}\n\n## ${L('按键', 'Keys')}\n${KEYS().map(([k, d]) => `- **${k}** — ${d}`).join('\n')}\n\n${L('鼠标：点击展开、选择和定位光标，左右键拖选松开复制，右键单击复制已有选区或光标下的词，滚轮滚动。按住 Shift（iTerm2 为 Option）可使用终端自己的选择。', 'Mouse: click to expand, choose and place the cursor, drag either button to copy, right-click to copy the selection or word, wheel to scroll. Hold Shift (Option in iTerm2) for the terminal\'s own selection.')}`), { busy: true }),
-    add('provider', L('管理供应商和 key', 'manage vendors and keys'), () => manageProviders(ui)),
+    add('help', L('命令和按键', 'commands and keys'), () => { ui.page(L('帮助', 'Help'), `## ${L('命令', 'Commands')}\n${ui.commands.map(c => `- \`/${c.name}${c.args ? ` ${c.args}` : ''}\` — ${c.description}`).join('\n')}\n\n## ${L('按键', 'Keys')}\n${KEYS().map(([k, d]) => `- **${k}** — ${d}`).join('\n')}\n\n${L('鼠标：点击展开、选择和定位光标，左右键拖选松开复制，右键单击复制已有选区或光标下的词，滚轮滚动。按住 Shift（iTerm2 为 Option）可使用终端自己的选择。', 'Mouse: click to expand, choose and place the cursor, drag either button to copy, right-click to copy the selection or word, wheel to scroll. Hold Shift (Option in iTerm2) for the terminal\'s own selection.')}`) }, { busy: true }),
+    add('provider', L('管理供应商和 key', 'manage vendors and keys'), () => manageProviders(ui), { busy: true }),
     add('model', L('选择模型', 'choose the model'), async () => {
       if (!rt.endpoints().length) {
         const id = await addProvider(ui)
         if (id) await chooseModel(ui, id)
       } else await chooseModel(ui)
-    }),
+    }, { busy: true }),
     add('effort', L('思考强度', 'thinking effort'), async a => {
       if (!a) return ui.slider()
       if (a === BRAND.mode.name) return ui.setSupercode(true)
@@ -46,7 +46,7 @@ export function builtinCommands(ui: UI): Command[] {
       ui.setSupercode(false)
       rt.setEffort(a === 'default' ? undefined : a)
       ui.say(`${L(`思考强度：${a}`, `Effort: ${a}`)}${cost ? ` · ${cost}` : ''}`)
-    }, { args: L('[档位]', '[level]') }),
+    }, { busy: true, args: L('[档位]', '[level]') }),
     add(BRAND.mode.name, L('多 Agent 编排模式', 'multi-agent orchestration'), a => {
       if (a && a !== 'on' && a !== 'off') throw new Error(`/${BRAND.mode.name} [on|off]`)
       const on = a ? a === 'on' : !rt.supercode
@@ -54,14 +54,14 @@ export function builtinCommands(ui: UI): Command[] {
       ui.setSupercode(on)
       if (cost) ui.notice('info', cost)
       ui.say(on ? L(`${BRAND.mode.name} 已开启，实际强度 ${rt.effectiveEffort() ?? '默认'}`, `${BRAND.mode.name} is on, effort ${rt.effectiveEffort() ?? 'default'}`) : L(`${BRAND.mode.name} 已关闭`, `${BRAND.mode.name} is off`))
-    }, { args: '[on|off]' }),
+    }, { busy: true, args: '[on|off]' }),
     add('resume', L('恢复以前的会话', 'resume an earlier session'), () => resumeSession(ui)),
     add('tasks', L('子 Agent：进度、展开、暂停、停止', 'sub-agents: progress, details, pause, stop'), () => tasksPanel(ui), { busy: true }),
-    add('skills', L('查看和开关 skills', 'view and switch skills'), () => skillsPanel(ui)),
+    add('skills', L('查看和开关 skills', 'view and switch skills'), () => skillsPanel(ui), { busy: true }),
     add('mcp', L('MCP 服务器：状态、登录、开关', 'MCP servers: status, login, switches'), () => mcpPanel(ui), { busy: true }),
-    add('hooks', L('查看和开关 hooks', 'view and switch hooks'), () => hooksPanel(ui)),
-    add('agents', L('查看子 Agent', 'view sub-agents'), () => agentsPanel(ui)),
-    add('doctor', L('加载了哪些配置、有什么问题', 'what was loaded, and what is wrong'), async () => ui.print((await import('../../compat/doctor.ts')).doctorText(rt)), { busy: true }),
+    add('hooks', L('查看和开关 hooks', 'view and switch hooks'), () => hooksPanel(ui), { busy: true }),
+    add('agents', L('查看子 Agent', 'view sub-agents'), () => agentsPanel(ui), { busy: true }),
+    add('doctor', L('加载了哪些配置、有什么问题', 'what was loaded, and what is wrong'), async () => { ui.page(L('诊断', 'Doctor'), (await import('../../compat/doctor.ts')).doctorText(rt)) }, { busy: true }),
     add('diff', L('查看未提交的改动', 'show uncommitted changes'), () => showDiff(ui), { busy: true }),
     add('compact', L('把对话压缩成摘要', 'summarise the conversation'), async a => {
       if (!rt.agent.messages.length) return ui.say(L('还没有对话', 'Nothing to compact yet'))
@@ -70,9 +70,9 @@ export function builtinCommands(ui: UI): Command[] {
         return null
       })
     }, { args: L('[重点]', '[focus]') }),
-    add('usage', L('token、缓存命中率和花费', 'tokens, cache hit rate and cost'), async () => ui.print((await import('../../core/usage-text.ts')).usageText(rt)), { busy: true }),
+    add('usage', L('token、缓存命中率和花费', 'tokens, cache hit rate and cost'), async () => { const { usageText } = await import('../../core/usage-text.ts'); ui.page(L('用量', 'Usage'), () => usageText(rt)) }, { busy: true }),
     add('clear', L('开始新对话', 'start a new conversation'), () => ui.clear()),
-    add('config', L('设置', 'settings'), () => configure(ui)),
+    add('config', L('设置', 'settings'), () => configure(ui), { busy: true }),
     add('exit', L('退出', 'quit'), () => ui.o.onExit(0), { busy: true }),
   ]
 }
@@ -105,8 +105,7 @@ async function showDiff(ui: UI): Promise<void> {
     files.push(fileDiff(file, n.startsWith('??') || (!before && n[0] === 'A') ? null : before, after))
   }
   if (!files.length) return ui.say(L('没有未提交的改动', 'No uncommitted changes'))
-  ui.transcript.push({ v: 0, kind: 'tool', id: 'diff', name: 'diff', label: L('未提交的改动', 'Uncommitted changes'), title: L(`${files.length} 个文件`, `${files.length} files`), state: 'done', t0: 0, open: true, result: { type: 'tool_result', id: 'diff', name: 'diff', text: '', display: { kind: 'diff', files } } })
-  ui.transcript.toBottom()
+  ui.page(L('未提交的改动', 'Diff'), { v: 0, kind: 'tool', id: 'diff', name: 'diff', label: L('未提交的改动', 'Uncommitted changes'), title: L(`${files.length} 个文件`, `${files.length} files`), state: 'done', t0: 0, open: true, result: { type: 'tool_result', id: 'diff', name: 'diff', text: '', display: { kind: 'diff', files } } })
 }
 
 export async function configure(ui: UI): Promise<void> {

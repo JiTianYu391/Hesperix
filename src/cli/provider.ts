@@ -102,10 +102,13 @@ async function add(argv: string[]): Promise<number> {
     for (const p of variant.params ?? []) if (!params[p.name] && !p.default) params[p.name] = tty ? await ask(`${pick(p.label)}: `) : need(`--param ${p.name}=…`)
     if (Object.keys(params).length) entry.params = params
     keyUrl = variant.keyUrl ?? preset.keyUrl
-    needKey = !preset.keyless
+    const account = preset.id === 'openai' && variant.id === 'chatgpt'
+    if (!v.id && preset.id === 'openai' && entry.variant) id = 'openai-' + entry.variant
+    if (account && (v['key-stdin'] || v.header || v['base-url'])) throw new UsageError('ChatGPT login does not accept API keys, headers or custom endpoints')
+    needKey = !account && !preset.keyless
     if (preset.keyNote && tty) say(pick(preset.keyNote))
     const e = envKey(preset)
-    if (e && !v['key-stdin']) {
+    if (!account && e && !v['key-stdin']) {
       say(L(`使用环境变量 ${e.name} 里的 key`, `Using the key in ${e.name}`))
       needKey = false
     }
@@ -122,6 +125,12 @@ async function add(argv: string[]): Promise<number> {
   }
   const cfg = loadConfig()
   const endpoint = resolveEndpoint(id, entry, key || undefined)
+  if (endpoint.chatgpt) {
+    const { login } = await import('../providers/chatgpt.ts')
+    await login(id, url => say(L('在本机浏览器中登录 ChatGPT：', 'Sign in to ChatGPT in a browser on this device:') + '\n' + url))
+    // A temporary model-list failure must not strand a renewable session.
+    updateConfig(c => void (c.providers[id] = entry))
+  }
   if (!v['skip-check']) {
     say(L('正在验证…', 'Checking…'))
     const r = await checkEndpoint(endpoint, cfg)
@@ -132,7 +141,7 @@ async function add(argv: string[]): Promise<number> {
     }
     say(r.unverified ? L('这个地址没有模型列表接口，key 要到第一次对话时才能验证', 'This endpoint has no model list, so the key can only be verified by the first conversation') : L(`✓ 可用，${r.list!.models.filter(m => m.chat).length} 个对话模型`, `✓ Works, ${r.list!.models.filter(m => m.chat).length} chat models`))
   }
-  updateConfig(c => void (c.providers[id] = entry))
+  if (!endpoint.chatgpt) updateConfig(c => void (c.providers[id] = entry))
   if (key) saveCredential(id, key)
   let model = v.model
   if (!model && tty) {
@@ -153,7 +162,7 @@ export async function providerCommand(argv: string[]): Promise<number> {
   if (sub === 'list' || sub === undefined) {
     const eps = availableEndpoints(cfg)
     const creds = loadCredentials()
-    for (const e of eps) say(`${e.id.padEnd(16)} ${e.name.padEnd(24)} ${endpointAddress(e)}  ${e.protocol === 'claude-agent' ? '' : creds[e.id] ? L('已存 key', 'key stored') : e.keyless ? L('不需要 key', 'no key needed') : L('环境变量', 'from environment')}${cfg.model?.provider === e.id ? `  ← ${cfg.model.id}` : ''}`)
+    for (const e of eps) say(`${e.id.padEnd(16)} ${e.name.padEnd(24)} ${endpointAddress(e)}  ${e.chatgpt ? 'ChatGPT OAuth' : e.protocol === 'claude-agent' ? '' : creds[e.id] ? L('已存 key', 'key stored') : e.keyless ? L('不需要 key', 'no key needed') : L('环境变量', 'from environment')}${cfg.model?.provider === e.id ? `  ← ${cfg.model.id}` : ''}`)
     for (const id of Object.keys(cfg.providers)) if (!eps.some(e => e.id === id)) say(`${id.padEnd(16)} ${L('没有可用的 key', 'no key available')}`)
     if (!eps.length) say(L('还没有配置供应商。运行 hesperix provider add', 'No providers configured. Run hesperix provider add'))
     return 0
@@ -176,6 +185,7 @@ export async function providerCommand(argv: string[]): Promise<number> {
   if (sub === 'remove') {
     const id = rest[0]
     if (!id || !(id in cfg.providers || id in loadCredentials())) throw new UsageError(L(`没有这个供应商：${id ?? ''}`, `No such provider: ${id ?? ''}`))
+    if (cfg.providers[id]?.preset === 'openai' && cfg.providers[id]?.variant === 'chatgpt') await (await import('../providers/chatgpt.ts')).logout(id)
     updateConfig(c => {
       delete c.providers[id]
       if (c.model?.provider === id) delete c.model

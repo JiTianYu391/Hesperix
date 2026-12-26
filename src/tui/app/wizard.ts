@@ -50,6 +50,7 @@ async function addPreset(ui: UI, p: Preset): Promise<string | null> {
   const id = v === p.variants[0] ? p.id : `${p.id}-${v.id}`
   const env = envKey(p)
   const e = resolveEndpoint(id, entry)
+  if (e.chatgpt) return signIn(ui, id, entry)
   if (env && (await ui.pick({ title: L(`在环境变量 ${env.name} 里找到了 key`, `Found a key in ${env.name}`), items: [{ value: true, label: L('直接使用', 'Use it') }, { value: false, label: L('输入另一个', 'Enter another one') }] }))) return check(ui, id, entry, undefined, e.keyUrl)
   if (p.keyless) return check(ui, id, entry, undefined, e.keyUrl)
   return askKey(ui, id, entry, e.keyUrl)
@@ -68,6 +69,26 @@ async function addCustom(ui: UI): Promise<string | null> {
   return askKey(ui, name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `custom-${Date.now().toString(36)}`, entry, undefined, true)
 }
 
+async function signIn(ui: UI, id: string, entry: ProviderEntry): Promise<string | null> {
+  const { login } = await import('../../providers/chatgpt.ts')
+  const ac = new AbortController()
+  let page: ReturnType<UI['page']> | undefined
+  try {
+    await login(id, url => {
+      page = ui.page('ChatGPT', L('请在本机浏览器中授权。浏览器没有打开时，请复制下方链接。Esc 取消。', 'Authorize on this device. If the browser did not open, copy the link below. Esc cancels.') + '\n\n' + url)
+      page.copy = () => void ui.copy(url)
+      void page.closed.then(() => ac.abort())
+    }, ac.signal)
+  } catch (e) {
+    if (ac.signal.aborted) return null
+    throw e
+  } finally {
+    page?.cancel()
+  }
+  ui.rt.config = updateConfig(c => void (c.providers[id] = entry))
+  return id
+}
+
 async function askKey(ui: UI, id: string, entry: ProviderEntry, keyUrl: string | undefined, optional = false): Promise<string | null> {
   const key = await ui.prompt({ title: 'API key', mask: true, note: keyUrl ? L(`在这里获取：${keyUrl}`, `Get one at ${keyUrl}`) : optional ? L('不需要 key 就直接回车', 'Leave empty when no key is needed') : '', check: s => (s || optional ? undefined : L('粘贴 key 后回车', 'Paste the key, then Enter')) })
   if (key === null) return null
@@ -84,7 +105,7 @@ async function check(ui: UI, id: string, entry: ProviderEntry, key: string | und
     const a = errorAdvice(r.error!, keyUrl)
     const next = await ui.pick({
       title: `✗ ${a.title}`, note: `${r.error!.message.slice(0, 200)}\n${a.hint}`,
-      items: [...(endpoint.protocol === 'claude-agent' ? [] : [{ value: 'key', label: L('重新输入 key', 'Enter the key again') }]), { value: 'again', label: L('重试', 'Try again') }, { value: 'save', label: L('仍然保存', 'Save anyway') }, { value: 'no', label: L('取消', 'Cancel') }],
+      items: [...(endpoint.chatgpt || endpoint.protocol === 'claude-agent' ? [] : [{ value: 'key', label: L('重新输入 key', 'Enter the key again') }]), { value: 'again', label: L('重试', 'Try again') }, { value: 'save', label: L('仍然保存', 'Save anyway') }, { value: 'no', label: L('取消', 'Cancel') }],
     })
     if (next === 'key') return askKey(ui, id, entry, keyUrl)
     if (next === 'again') return check(ui, id, entry, key, keyUrl)
@@ -192,11 +213,19 @@ export async function manageProviders(ui: UI): Promise<void> {
       if (id && (await chooseModel(ui, id))) return
       continue
     }
-    const act = await ui.pick({ title: v, items: [{ value: 'model', label: L('选择模型', 'Choose a model') }, ...(eps.find(e => e.id === v)?.protocol === 'claude-agent' ? [] : [{ value: 'key', label: L('更换 key', 'Replace the key') }]), { value: 'test', label: L('测试连接', 'Test the connection') }, { value: 'remove', label: L('删除', 'Remove') }] })
+    const account = eps.find(e => e.id === v)?.chatgpt
+    const act = await ui.pick({ title: v, items: [{ value: 'model', label: L('选择模型', 'Choose a model') }, ...(account ? [{ value: 'login', label: L('重新登录 ChatGPT', 'Sign in to ChatGPT again') }] : eps.find(e => e.id === v)?.protocol === 'claude-agent' ? [] : [{ value: 'key', label: L('更换 key', 'Replace the key') }]), { value: 'test', label: L('测试连接', 'Test the connection') }, { value: 'remove', label: account ? L('退出登录并移除', 'Sign out and remove') : L('删除', 'Remove') }] })
     if (act === 'model' && (await chooseModel(ui, v))) return
+    if (act === 'login') await signIn(ui, v, cfg.providers[v]!)
     if (act === 'key') await askKey(ui, v, cfg.providers[v] ?? { preset: v }, eps.find(e => e.id === v)?.keyUrl)
     if (act === 'test') await check(ui, v, cfg.providers[v] ?? { preset: v }, undefined, undefined)
     if (act === 'remove' && (await ui.confirm(L(`删除 ${v}？保存的 key 会一起删除`, `Remove ${v} and its stored key?`)))) {
+      if (ui.busy && ui.rt.selected?.ref.provider === v) {
+        ui.say(L('任务中不能删除当前供应商', 'Cannot remove the active provider during a task'))
+        continue
+      }
+      if (account) await (await import('../../providers/chatgpt.ts')).logout(v)
+      if (ui.rt.selected?.ref.provider === v) ui.rt.selected = undefined
       ui.rt.config = updateConfig(c => {
         delete c.providers[v]
         if (c.model?.provider === v) delete c.model

@@ -48,6 +48,10 @@ export function effortFromApi(m: Obj): EffortInfo | undefined {
     const disabled = obj(obj(obj(caps?.thinking)?.types)?.disabled)?.supported
     return anth.supported === false ? undefined : build(levels, undefined, typeof disabled === 'boolean' ? disabled : undefined, 'api')
   }
+  if (Array.isArray(m.supported_reasoning_levels)) {
+    const levels = strings(m.supported_reasoning_levels.map(l => obj(l)?.effort ?? l))
+    if (levels?.length) return build(levels, m.default_reasoning_level, undefined, 'api')
+  }
   const eff = obj(m.effort)
   if (eff) return build(strings(eff.supported_levels) ?? [], eff.default_level, undefined, 'api')
   const r = obj(m.reasoning)

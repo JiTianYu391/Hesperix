@@ -12,9 +12,9 @@ import { Box, Canvas, type NodeMouseEvent, type PaintContext, Text } from '../no
 import { type Line, paintLine, truncateLine, wrapLine } from '../spans.ts'
 import type { Theme } from '../theme.ts'
 import { graphemes, graphemeWidth, sanitize, stringWidth } from '../width.ts'
-import type { PermissionDialog, PickDialog, PromptDialog, SliderDialog } from './dialogs.ts'
+import type { PageDialog, PermissionDialog, PickDialog, PromptDialog, SliderDialog } from './dialogs.ts'
 import { type Editor, layout, locate, offsetAt } from './editor.ts'
-import type { Entry } from './entries.ts'
+import { type Entry, renderEntry } from './entries.ts'
 import { count } from './format.ts'
 import type { UI } from './ui.ts'
 import { effortSpans, modeMark, workingLine } from './working.ts'
@@ -294,7 +294,7 @@ function Status({ ui }: { ui: UI }) {
     onClick: f,
   })
   const cmd = (name: string) => () => {
-    if (!ui.dialog && !(ui.busy && name === 'model')) void ui.command(ui.commands.find(c => c.name === name)!, '')
+    if (!ui.dialog) void ui.command(ui.commands.find(c => c.name === name)!, '')
   }
   const ctx = s?.info.context
   const used = rt.agent.contextReported
@@ -554,9 +554,27 @@ function SliderPanel({ ui, d }: { ui: UI; d: SliderDialog }) {
   )
 }
 
+function Page({ ui, d }: { ui: UI; d: PageDialog }) {
+  const { theme: t, width, height } = ui.screen
+  const { lines } = renderEntry(d.entry(), { width: Math.max(4, width - 5), theme: t, now: Date.now(), animation: false, hover: false, colors: ui.colors, thinking: 'expanded' })
+  d.rows = lines.length
+  d.height = Math.max(1, Math.min(d.rows, height - 5))
+  d.move(0)
+  return (
+    <Box border={t.accent} paddingX={1} title={[{ text: ' ' + d.title + ' ', style: { fg: t.accent, attrs: Attr.bold } }]} grow={1}>
+      <Canvas height={d.height} shrink={0} paint={c => {
+        for (let y = 0; y < d.height; y++) paintLine(c.buf, c.rect.x, c.rect.y + y, lines[y + d.scroll] ?? [], c.clip)
+        c.selectable({ id: 'page', rect: c.rect, scroll: d.scroll, row: r => lines[r] ?? null })
+      }} onWheel={e => { d.move(e.input.delta * 3); ui.bump() }} />
+      {hint(t, L('Esc 关闭', 'Esc close') + (d.copy ? L(' · c 复制链接', ' · c copy link') : '') + (d.rows > d.height ? ' · ↑↓ PgUp/PgDn · ' + (d.scroll + 1) + '–' + (d.scroll + d.height) + '/' + d.rows : ''))}
+    </Box>
+  )
+}
+
 export function App({ ui }: { ui: UI }) {
   useUI(ui)
   const d = ui.dialog
+  if (d?.kind === 'page') return <Box width="100%" height="100%"><Page ui={ui} d={d} /><Status ui={ui} /></Box>
   return (
     <Box width="100%" height="100%">
       <Conversation ui={ui} />

@@ -10,8 +10,8 @@
     {
       "id": "api",
       "label": {
-        "zh": "官方 API",
-        "en": "Official API"
+        "en": "Chat Completions · API key",
+        "zh": "Chat Completions · API 密钥"
       },
       "protocol": "openai",
       "baseURL": "https://api.openai.com/v1",
@@ -24,10 +24,59 @@
         "cacheKey": {
           "body": "prompt_cache_key"
         },
-        "cacheMinutes": 30
+        "cacheMinutes": 30,
+        "routeByPrefix": true,
+        "preservePrefix": true
       },
       "search": {
         "kind": "openai-responses"
+      },
+      "models": {
+        "path": "/models"
+      }
+    },
+    {
+      "id": "responses",
+      "label": {
+        "en": "Responses · API key",
+        "zh": "Responses · API 密钥"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.openai.com/v1",
+      "adapter": {
+        "responses": true,
+        "effortParam": "reasoning.effort",
+        "routeByPrefix": true,
+        "preservePrefix": true,
+        "cacheMinutes": 30,
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        }
+      },
+      "search": {
+        "kind": "openai-responses"
+      },
+      "models": {
+        "path": "/models"
+      }
+    },
+    {
+      "id": "chatgpt",
+      "label": {
+        "en": "Sign in with ChatGPT",
+        "zh": "使用 ChatGPT 登录"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.openai.com/v1",
+      "adapter": {
+        "responses": true,
+        "effortParam": "reasoning.effort",
+        "routeByPrefix": true,
+        "preservePrefix": true,
+        "cacheMinutes": 30,
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        }
       },
       "models": {
         "path": "/models"

@@ -18,6 +18,7 @@ export const adapterSchema = z.strictObject({
   /** Minutes an unused cache entry lives, per the vendor's docs. */
   cacheMinutes: z.number().positive().optional(),
   /** Defer rewriting warm tool history until context pressure warrants it. */
+  routeByPrefix: z.boolean().optional(),
   preservePrefix: z.boolean().optional(),
   eagerToolInput: z.boolean().optional(),
   /** OpenAI protocol: delta fields that hold reasoning text. */
@@ -28,6 +29,7 @@ export const adapterSchema = z.strictObject({
   /** Body fields that switch thinking off. */
   disableThinking: z.record(z.string(), z.unknown()).optional(),
   maxTokensParam: z.enum(['max_tokens', 'max_completion_tokens']).optional(),
+  responses: z.boolean().optional(),
   streamUsage: z.boolean().optional(),
   cacheReadFields: z.array(z.string()).optional(),
   stripModelPrefix: z.string().optional(),

@@ -126,18 +126,18 @@ export class Provider implements OAuthClientProvider {
 }
 
 /** Waits on a local port for the browser to come back from the login page. */
-export async function listenForCallback(preferred: number | undefined, nonce: () => string): Promise<{ port: number; result: Promise<URLSearchParams>; close(): void }> {
+export async function listenForCallback(preferred: number | undefined, nonce: () => string, path = '/callback'): Promise<{ port: number; result: Promise<URLSearchParams>; close(): void }> {
   let done: (p: URLSearchParams) => void = () => {}
   const result = new Promise<URLSearchParams>(r => {
     done = r
   })
   const server = http.createServer((req, res) => {
-    const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+    const u = URL.parse(req.url ?? '/', 'http://127.0.0.1')
     // Anything without the secret value of this login did not come from it.
-    if (u.pathname !== '/callback' || u.searchParams.get('state') !== nonce()) return void res.writeHead(404).end()
+    if (!u || u.pathname !== path || u.searchParams.get('state') !== nonce()) return void res.writeHead(404).end()
     const ok = u.searchParams.has('code')
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'referrer-policy': 'no-referrer' })
-    res.end(`<!doctype html><title>${BRAND.name}</title><body style="font:16px system-ui;margin:4em">${ok ? L('登录完成，可以关闭这个页面，回到终端。', 'You are logged in. Close this page and return to the terminal.') : L('登录没有完成，请回到终端查看。', 'The login did not complete. See the terminal.')}`)
+    res.end(`<!doctype html><title>${BRAND.name}</title><body style="font:16px system-ui;margin:4em">${ok ? L('已收到授权，请回到终端查看登录结果。', 'Authorization received. Return to the terminal to check the result.') : L('登录没有完成，请回到终端查看。', 'The login did not complete. See the terminal.')}`)
     done(u.searchParams)
   })
   const listen = (port: number) =>

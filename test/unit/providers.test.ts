@@ -40,6 +40,18 @@ describe('presets', () => {
     expect(p.keyless || p.env.length > 0).toBe(true)
     for (const v of p.variants) for (const m of v.baseURL.matchAll(/\{(\w+)\}/g)) expect(v.params?.some(x => x.name === m[1])).toBe(true)
   })
+  it('keeps the environment-backed Chat endpoint alongside Responses and isolates ChatGPT credentials', () => {
+    process.env.OPENAI_API_KEY = 'from-env'
+    const cfg = loadConfig()
+    cfg.providers = {
+      'openai-responses': { preset: 'openai', variant: 'responses' },
+      'openai-chatgpt': { preset: 'openai', variant: 'chatgpt' },
+    }
+    const eps = availableEndpoints(cfg)
+    expect(eps.map(e => [e.id, e.apiKey])).toEqual([
+      ['openai-responses', 'from-env'], ['openai-chatgpt', undefined], ['openai', 'from-env'],
+    ])
+  })
   it('covers every vendor in the spec', () => {
     const { presets, problems } = loadPresets()
     expect(problems).toEqual([])

@@ -301,6 +301,9 @@ export class Agent {
     const tools = this.o.tools().map(toolSpec)
     const minutes = t.endpoint.adapter.cacheMinutes ?? 5
     messages = this.settlePrefix(messages, tools)
+    // Share routing across sessions with the same static prompt and tools.
+    // Never include conversation text, file paths or provider keys in the wire ID.
+    const cacheKey = t.endpoint.adapter.routeByPrefix ? 'hx-' + this.prefix : this.o.cacheKey?.()
     const idleMs = Number(env('IDLE_TIMEOUT_MS')) || (t.endpoint.keyless ? 900_000 : 300_000)
     const base = Number(env('RETRY_BASE_MS')) || 1000
     for (let attempt = 1; ; attempt++) {
@@ -311,7 +314,7 @@ export class Agent {
       try {
         if (messages.length === 1 && this.o.gatePrefix) started = await this.o.gatePrefix.enter(`${t.endpoint.id}/${t.model.id}/${t.effort ?? ''}/${this.prefix}`, minutes, signal)
         if (!quiet) this.o.emit({ type: 'request', ...(t.effort ? { effort: t.effort } : {}) })
-        const req: ChatRequest = { conversationId: this.conversationId, cwd: this.o.cwd, endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools, effort: t.effort, signal: AbortSignal.any([signal, idle.signal]), ...(this.o.cacheKey ? { cacheKey: this.o.cacheKey() } : {}) }
+        const req: ChatRequest = { conversationId: this.conversationId, cwd: this.o.cwd, endpoint: t.endpoint, model: t.model, system: this.o.system, messages, tools, effort: t.effort, signal: AbortSignal.any([signal, idle.signal]), ...(cacheKey ? { cacheKey } : {}) }
         const names = new Map<string, { name: string; chars: number }>()
         for await (const ev of client.stream(req)) {
           clearTimeout(timer)

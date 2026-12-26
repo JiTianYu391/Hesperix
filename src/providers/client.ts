@@ -13,7 +13,7 @@ export interface ChatRequest {
   /** A level from the model's list, 'off' to disable thinking, or undefined for the vendor default. */
   effort?: string | undefined
   maxTokens?: number
-  /** Random ID of the conversation; says nothing about the user. */
+  /** Opaque routing key for a conversation or shared static prefix. */
   cacheKey?: string
   signal?: AbortSignal
 }
@@ -31,11 +31,12 @@ export interface ChatClient {
 }
 
 /** Raw payloads are only valid for the endpoint and protocol that produced them. */
-export const endpointKey = (e: Endpoint): string => `${e.protocol}:${e.baseURL}`
+export const endpointKey = (e: Endpoint): string => `${e.adapter.responses ? (e.chatgpt ? 'chatgpt' : 'responses') : e.protocol}:${e.baseURL}`
 
 export async function clientFor(e: Endpoint): Promise<ChatClient> {
   if (e.protocol === 'claude-agent') return (await import('./claude-agent.ts')).claudeAgentClient
   if (e.protocol === 'anthropic') return (await import('./anthropic.ts')).anthropicClient
+  if (e.adapter.responses) return (await import('./responses.ts')).responsesClient
   return (await import('./openai.ts')).openaiClient
 }
 

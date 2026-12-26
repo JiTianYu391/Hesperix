@@ -17,7 +17,7 @@ npm publish
 npx hesperix@latest --version
 ```
 
-然后打标签留档。此时工作流也会被标签触发，因为版本已存在，发布一步会失败，属于正常情况：
+然后打标签留档。此时工作流也会被标签触发，如果 npm 已记录相同版本和提交，工作流会跳过重复发布：
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0

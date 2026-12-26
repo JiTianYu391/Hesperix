@@ -147,7 +147,7 @@ export class PermissionEngine {
       if (outside) return { type: 'deny', reason: L(`路径在工作区之外：${outside}`, `Path is outside the workspace: ${outside}`) }
     }
     const secret = a.kind === 'read' ? a.paths : a.kind === 'command' ? pathWords(a.command).map(p => expandPath(p, this.cwd)) : []
-    if (secret.some(p => insideWorkspace(userDir('credentials.json'), p))) return { type: 'deny', reason: L('不能读取保存 key 的文件', 'The file that stores keys cannot be read') }
+    if (secret.some(p => insideWorkspace(userDir('credentials.json'), p) || insideWorkspace(userDir('chatgpt'), p))) return { type: 'deny', reason: L('不能读取保存 key 的文件', 'The file that stores keys cannot be read') }
     if (mode === 'bypass') return { type: 'allow' }
     const denied = match('deny')[0] ?? this.commandTouches('deny', a)
     if (denied) return { type: 'deny', reason: L(`被规则禁止：${denied.text}（${denied.source}）`, `Blocked by rule ${denied.text} (${denied.source})`) }

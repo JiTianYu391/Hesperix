@@ -56,6 +56,10 @@ export async function fetchModelList(e: Endpoint, signal?: AbortSignal): Promise
     const { probeClaudeAgent } = await import('./claude-agent.ts')
     return (await probeClaudeAgent(signal)).models
   }
+  if (e.chatgpt) {
+    const { accountModels } = await import('./chatgpt.ts')
+    return accountModels(e.id, signal)
+  }
   const out: Raw[] = []
   const seen = new Set<string>()
   let url: URL | undefined = new URL(e.modelsURL)
@@ -183,7 +187,7 @@ export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, 
     const types = obj(obj(obj(m.capabilities)?.thinking)?.types)
     const tools = toolSupport(m, dev)
     const img = images(m, dev)
-    const price = over.price ?? priceOf(m, dev)
+    const price = over.price ?? (e.chatgpt ? undefined : priceOf(m, dev))
     return {
       id, label: labels.get(id)!, chat: isChat({ ...m, id }, dev),
       ...(context ? { context } : {}), ...(maxOutput ? { maxOutput } : {}), ...(tools !== undefined ? { tools } : {}), ...(img !== undefined ? { images: img } : {}), ...(effort ? { effort } : {}), ...(price ? { price } : {}),
@@ -241,7 +245,7 @@ const cacheFile = (e: Endpoint) => userDir('cache', 'models', `${e.id.replace(/[
 export async function listModels(e: Endpoint, cfg: Config, o: { force?: boolean; signal?: AbortSignal } = {}): Promise<ModelList> {
   let cached: ListCache | undefined
   try {
-    cached = readJson<ListCache>(cacheFile(e))
+    cached = e.chatgpt ? undefined : readJson<ListCache>(cacheFile(e))
     if (cached && cached.baseURL !== e.modelsURL) cached = undefined
   } catch {
     cached = undefined
@@ -254,11 +258,11 @@ export async function listModels(e: Endpoint, cfg: Config, o: { force?: boolean;
   try {
     const raw = await fetchModelList(e, o.signal)
     const fetchedAt = Date.now()
-    writeJson(cacheFile(e), { fetchedAt, baseURL: e.modelsURL, raw } satisfies ListCache)
+    if (!e.chatgpt) writeJson(cacheFile(e), { fetchedAt, baseURL: e.modelsURL, raw } satisfies ListCache)
     return { models: describeModels(e, withManual(raw), await catalogP, cfg), fetchedAt, origin: 'api' }
   } catch (err) {
     const error = classifyError(err)
-    if (error.kind === 'aborted') throw error
+    if (e.chatgpt || error.kind === 'aborted') throw error
     const catalog = await catalogP
     if (cached) return { models: describeModels(e, withManual(cached.raw), catalog, cfg), fetchedAt: cached.fetchedAt, stale: { error }, origin: 'api' }
     if (error.kind === 'not_found' || manual.length) {

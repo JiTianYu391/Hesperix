@@ -156,6 +156,18 @@ describe('vendor settings', () => {
     const b = buildOpenAIBody(req('openrouter', { ...model, price: { input: 1, output: 1, cacheRead: 0.1, cacheWrite: 1.25 } })) as any
     expect(b.messages.map((m: any) => JSON.stringify(m).includes('cache_control'))).toEqual([true, true, false, true])
   })
+  it('shares an opaque routing key for matching OpenAI prefixes across fresh sessions', async () => {
+    const rt = await start([{ text: 'one' }, { text: 'two' }])
+    rt.selected!.endpoint.adapter = resolveEndpoint('openai', { preset: 'openai' }, 'k').adapter
+    await rt.run(userText('private A'), never)
+    const first = rt.store.id
+    rt.newSession()
+    expect(rt.store.id).not.toBe(first)
+    await rt.run(userText('private B'), never)
+    const keys = fake.requests.map(r => r.body.prompt_cache_key)
+    expect(keys[0]).toMatch(/^hx-[a-zA-Z0-9_-]{16}$/)
+    expect(keys).toEqual([keys[0], keys[0]])
+  })
   it('sends the xAI header and reads every way of reporting', async () => {
     const rt = await start([{ text: 'x' }])
     Object.assign(rt.selected!.endpoint.adapter, { cacheKey: { header: 'x-grok-conv-id' } })

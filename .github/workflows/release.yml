@@ -22,4 +22,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run smoke:pack
-      - run: npm publish
+      - name: Publish unless this exact commit was released manually
+        run: |
+          package=$(node -p "const p = require('./package.json'); p.name + '@' + p.version")
+          published=$(npm view "$package" gitHead 2>/dev/null || true)
+          if [ "$published" = "$GITHUB_SHA" ]; then
+            echo "$package already published from this commit"
+          else
+            npm publish
+          fi

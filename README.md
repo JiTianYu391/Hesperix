@@ -4,7 +4,7 @@ Open-source terminal coding agent. Bring your own model; reuse the Agent Skills,
 
 [简体中文](README.zh-CN.md) · [Compatibility](COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 
-> Early release 0.1.3. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
+> Early release 0.2.0. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
 
 - **Your model.** DeepSeek, Kimi, GLM, Qwen, MiniMax, Volcengine Ark, SiliconFlow, Anthropic, OpenAI, Gemini, xAI, Mistral, OpenRouter, local Ollama and LM Studio, and any endpoint that speaks the OpenAI or Anthropic protocol. Model lists come live from the vendor.
 - **Your setup.** Reads `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, hooks, sub-agents and plugins as they are, and never writes to them.
@@ -30,6 +30,18 @@ To try it without installing: `npx hesperix`.
 > ```
 
 The first start helps you choose a vendor and enter a key. An environment variable such as `DEEPSEEK_API_KEY` or `hesperix provider add` works as well. Keys are kept in `~/.hesperix/credentials.json`, readable by you only, and never written to logs or sessions.
+
+For OpenAI, select an option in `/provider` or run one of these commands. All three can coexist.
+
+| Command | Authentication and API |
+| --- | --- |
+| `hesperix provider add openai --variant api` | API key, Chat Completions (existing default) |
+| `hesperix provider add openai --variant responses` | API key, Responses |
+| `hesperix provider add openai --variant chatgpt` | Sign in with ChatGPT, Responses |
+
+Use a browser on the same device for [ChatGPT authorization](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Press `c` in the login panel to copy the URL. Session credentials are stored under `~/.hesperix/chatgpt/` and refreshed automatically. Run `hesperix provider remove openai-chatgpt` to revoke the session. The local registration is retained for later sign-ins. Plan usage depends on your account. API prices are omitted for ChatGPT.
+
+During a task, open `/usage`, `/help`, `/doctor` or `/diff` in a separate panel. Scroll with the wheel or PgUp/PgDn and close with Esc. You can change providers, models and effort while a request is in flight. Changes take effect on subsequent requests. Wait until the task finishes for `/clear`, `/resume` and `/compact`.
 
 For Claude Agent, run `claude auth login` locally, then `hesperix provider add claude-agent`. Check the connection with `hesperix provider test claude-agent`. The Claude CLI manages login. Hesperix handles tool calls, permissions, hooks and history.
 

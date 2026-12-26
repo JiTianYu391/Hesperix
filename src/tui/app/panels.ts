@@ -44,7 +44,7 @@ export async function skillsPanel(ui: UI): Promise<void> {
       return false
     },
   })
-  if (changed && !ui.rt.refresh()) ui.say(L('停用立即生效；目录的变化从下一个对话开始', 'Switched-off skills stop working now; the list changes with the next conversation'), 4000)
+  if (changed && (ui.busy || !ui.rt.refresh())) ui.say(L('停用立即生效；目录的变化从下一个对话开始', 'Switched-off skills stop working now; the list changes with the next conversation'), 4000)
 }
 
 export async function hooksPanel(ui: UI): Promise<void> {
@@ -79,7 +79,7 @@ export async function agentsPanel(ui: UI): Promise<void> {
     return { value: t.name, label: t.name, detail: t.description, hint: a ? from(ui, a.file) : L('内置', 'built in') }
   }) })
   const a = own.find(x => x.name === v)
-  if (a) ui.print(`## ${a.name}\n\`${from(ui, a.file)}\`\n\n${a.description}\n\n- ${L('工具', 'Tools')}: ${a.tools?.join(', ') ?? L('全部', 'all')}${a.disallowed.length ? ` − ${a.disallowed.join(', ')}` : ''}\n- ${L('模型', 'Model')}: ${a.model ?? L('同主 Agent', 'same as the main agent')}\n\n---\n\n${a.prompt}`)
+  if (a) ui.page(a.name, `## ${a.name}\n\`${from(ui, a.file)}\`\n\n${a.description}\n\n- ${L('工具', 'Tools')}: ${a.tools?.join(', ') ?? L('全部', 'all')}${a.disallowed.length ? ` − ${a.disallowed.join(', ')}` : ''}\n- ${L('模型', 'Model')}: ${a.model ?? L('同主 Agent', 'same as the main agent')}\n\n---\n\n${a.prompt}`)
 }
 
 export async function mcpPanel(ui: UI): Promise<void> {
@@ -112,7 +112,8 @@ async function serverMenu(ui: UI, s: Server): Promise<void> {
   })
   switch (act) {
     case 'tools':
-      return ui.print(`## ${name}\n${s.tools.map(t => `- **${t.name}** — ${(t.description ?? '').split('\n')[0]}`).join('\n')}`)
+      await ui.page(name, `## ${name}\n${s.tools.map(t => `- **${t.name}** — ${(t.description ?? '').split('\n')[0]}`).join('\n')}`, false).closed
+      return
     case 'reconnect':
       ui.say(L('正在连接…', 'Connecting…'))
       return m.reconnect(name)
@@ -216,7 +217,7 @@ async function taskDetails(ui: UI, id: string): Promise<void> {
     return [
       ...(t.status === 'running' || t.status === 'paused' ? [{ value: 'pause' as const, label: t.status === 'paused' ? L('继续', 'Resume') : L('暂停', 'Pause') }] : []),
       ...(t.endedAt ? [] : [{ value: 'stop' as const, label: L('停止', 'Stop') }]),
-      { value: 'print', label: L('在对话里显示任务、过程和结果', 'Show task, steps and result in the conversation') },
+      { value: 'print', label: L('查看任务、过程和结果', 'View task, steps and result') },
       ...t.log.slice(-8).map(l => ({ value: 'log' as const, label: `  ${l}`, disabled: true })),
     ]
   }
@@ -225,5 +226,5 @@ async function taskDetails(ui: UI, id: string): Promise<void> {
   const act = await ui.pick<Act>({ title: `${t.name}`, note: `${STATES()[t.status]} · ${spent(t)} · ${L(`${t.steps} 步`, `${t.steps} steps`)}`, items: items(), live: items })
   if (act === 'pause') get()?.status === 'paused' ? tasks.resume(id) : tasks.pause(id)
   else if (act === 'stop') tasks.stop(id)
-  else if (act === 'print') ui.print(`## ${t.name}\n${t.log.map(l => `- \`${l.replace(/`/g, "'")}\``).join('\n')}\n\n### ${L('结果', 'Result')}\n${t.result || L('还没有', 'none yet')}\n\n### ${L('任务', 'Task')}\n${t.prompt}`)
+  else if (act === 'print') await ui.page(t.name, () => `## ${t.name}\n${t.log.map(l => `- \`${l.replace(/`/g, "'")}\``).join('\n')}\n\n### ${L('结果', 'Result')}\n${t.result || L('还没有', 'none yet')}\n\n### ${L('任务', 'Task')}\n${t.prompt}`, false).closed
 }
