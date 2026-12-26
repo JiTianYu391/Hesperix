@@ -26,6 +26,32 @@ export function gradient(stops: readonly Color[], t: number): Color {
   return mix(stops[i]!, stops[i + 1]!, x - i)
 }
 
+const LINEAR = Float64Array.from({ length: 256 }, (_, i) => {
+  const v = i / 255
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+})
+export const luminance = (c: Color): number => 0.2126 * LINEAR[(c >> 16) & 255]! + 0.7152 * LINEAR[(c >> 8) & 255]! + 0.0722 * LINEAR[c & 255]!
+/** WCAG contrast ratio, 1–21. */
+export function contrast(a: Color, b: Color): number {
+  const x = luminance(a)
+  const y = luminance(b)
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+const WHITE = rgb(255, 255, 255)
+const BLACK = rgb(0, 0, 0)
+/** The colour closest to `fg` that reaches `min` contrast on `bg`, as the terminal will really show both. */
+export function readable(fg: Color, bg: Color, min = 4.5, depth: ColorDepth = 'truecolor'): Color {
+  const shown = shownAs(bg, depth)
+  if (contrast(shownAs(fg, depth), shown) >= min) return fg
+  // Either white or black always reaches 4.5 on any background.
+  const to = contrast(WHITE, shown) >= contrast(BLACK, shown) ? WHITE : BLACK
+  for (let i = 1; i < 16; i++) {
+    const c = mix(fg, to, i / 16)
+    if (contrast(shownAs(c, depth), shown) >= min) return c
+  }
+  return to
+}
+
 const CUBE = [0, 95, 135, 175, 215, 255]
 const nearestCube = (v: number) => (v < 48 ? 0 : v < 115 ? 1 : Math.min(5, Math.floor((v - 35) / 40)))
 export function to256(c: Color): number {
@@ -37,7 +63,7 @@ export function to256(c: Color): number {
   return dist(gv, gv, gv) < dist(CUBE[cr]!, CUBE[cg]!, CUBE[cb]!) ? 232 + gray : 16 + 36 * cr + 6 * cg + cb
 }
 
-const ANSI16: RGB[] = [
+const ANSI16: [number, number, number][] = [
   [0, 0, 0], [170, 0, 0], [0, 170, 0], [170, 120, 0], [40, 70, 200], [160, 0, 160], [0, 160, 170], [180, 180, 180],
   [100, 100, 100], [255, 90, 90], [90, 230, 90], [255, 230, 90], [110, 150, 255], [230, 120, 255], [90, 230, 230], [255, 255, 255],
 ]
@@ -50,6 +76,16 @@ export function to16(c: Color): number {
     if (d < bd) [bd, best] = [d, i]
   })
   return best
+}
+
+/** The palette entry a terminal of this depth displays for a colour. */
+export function shownAs(c: Color, depth: ColorDepth): Color {
+  if (depth === '16') return rgb(...ANSI16[to16(c)]!)
+  if (depth !== '256') return c
+  const n = to256(c)
+  if (n >= 232) return rgb(8 + (n - 232) * 10, 8 + (n - 232) * 10, 8 + (n - 232) * 10)
+  const i = n - 16
+  return rgb(CUBE[Math.floor(i / 36)]!, CUBE[Math.floor(i / 6) % 6]!, CUBE[i % 6]!)
 }
 
 export function sgrColor(c: Color, bg: boolean, depth: ColorDepth): string {

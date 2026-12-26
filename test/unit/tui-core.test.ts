@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ripple, RIPPLE_MS, rippleRadius, rippleDistance, shimmer } from '../../src/tui/animation.ts'
-import { CellBuffer } from '../../src/tui/buffer.ts'
-import { detectColorDepth, hex, sgrColor, to16, to256 } from '../../src/tui/color.ts'
+import { Attr, CellBuffer } from '../../src/tui/buffer.ts'
+import { contrast, detectColorDepth, hex, sgrColor, shownAs, to16, to256 } from '../../src/tui/color.ts'
 import { diffFrames } from '../../src/tui/diff.ts'
 import { type InputEvent, InputParser } from '../../src/tui/input.ts'
 import { lineText, lineWidth, truncateLine, wrapLine } from '../../src/tui/spans.ts'
@@ -174,6 +174,27 @@ describe('ripple', () => {
         expect(b.rowText(3).replace(/[░▒▓]/g, ' ')).toContain('夕阳 sunset text stays readable')
       }
     expect(picture(ripple(base(), RIPPLE_MS, origin, DARK))).toBe(picture(base()))
+  })
+  it.each(['truecolor', '256'] as const)('keeps every text cell at 4.5:1 while it passes, then restores it (%s)', depth => {
+    for (const theme of [DARK, LIGHT]) {
+      const frame = () => {
+        const b = new CellBuffer(60, 14)
+        ;[theme.faint, theme.muted, theme.border, theme.text, theme.supercode.base, theme.syntax.comment, 0].forEach((fg, i) => b.text(1, i * 2, '暗灰文字 faint text 0123 ⎿ ❯', { fg, ...(i % 2 ? { bg: theme.diffDelBg } : {}), attrs: Attr.dim }))
+        return b
+      }
+      const plain = frame()
+      let touched = 0
+      for (let t = 0; t < RIPPLE_MS; t += 15) {
+        const b = ripple(frame(), t, origin, theme, depth)
+        for (let i = 0; i < b.ch.length; i++) {
+          if (b.bg[i] === plain.bg[i] || b.ch[i] === 32 || b.wide[i] === 0 || plain.ch[i] === 32) continue
+          touched++
+          expect(contrast(shownAs(b.fg[i]!, depth), shownAs(b.bg[i]!, depth))).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+      expect(touched).toBeGreaterThan(1000)
+      expect(ripple(frame(), RIPPLE_MS, origin, theme, depth).fg).toEqual(plain.fg)
+    }
   })
   it('treats a cell as twice as tall as wide', () => {
     expect(rippleDistance(origin.x + 10, origin.y, origin)).toBe(rippleDistance(origin.x, origin.y + 5, origin))

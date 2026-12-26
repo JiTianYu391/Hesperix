@@ -53,6 +53,7 @@ export class Runtime {
   /** Level chosen by the user: undefined = vendor default, 'off' = no thinking. */
   effort: string | undefined
   supercode = false
+  private once = false
   agent!: Agent
   store!: SessionStore
   private readonly slots = new Semaphore(6)
@@ -145,7 +146,7 @@ export class Runtime {
 
   /** The level that is really sent. The word "supercode" never leaves the program. */
   effectiveEffort(): string | undefined {
-    return this.supercode ? supercodeEffort(this.selected?.info.effort) : this.effort
+    return this.orchestrating ? supercodeEffort(this.selected?.info.effort) : this.effort
   }
 
   target(): Target {
@@ -236,7 +237,22 @@ export class Runtime {
     return out
   }
 
-  run(m: UserMessage, signal: AbortSignal): Promise<TurnResult> {
-    return this.agent.run(m, signal)
+  /** Lasts for this session only; the chosen level comes back when it is switched off. */
+  setSupercode(on: boolean): void {
+    this.supercode = on
+  }
+
+  /** `supercodeOnce` turns the mode on for this message alone. */
+  async run(m: UserMessage, signal: AbortSignal, o: { supercodeOnce?: boolean } = {}): Promise<TurnResult> {
+    this.once = !!o.supercodeOnce && !this.supercode
+    try {
+      return await this.agent.run(m, signal)
+    } finally {
+      this.once = false
+    }
+  }
+  /** Whether the running turn may orchestrate. */
+  get orchestrating(): boolean {
+    return this.supercode || this.once
   }
 }

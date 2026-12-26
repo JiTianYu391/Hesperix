@@ -42,6 +42,13 @@ export class Selection {
     return this.id !== null && this.moved
   }
 
+  /** Content above the selection grew or shrank. */
+  shift(d: number): void {
+    if (this.id === null) return
+    this.anchor = { ...this.anchor, row: this.anchor.row + d }
+    this.head = { ...this.head, row: this.head.row + d }
+  }
+
   clear(): void {
     if (this.id === null) return
     this.id = null

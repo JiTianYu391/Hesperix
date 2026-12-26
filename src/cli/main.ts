@@ -22,7 +22,7 @@ async function dispatch(argv: string[]): Promise<number> {
   }
   const a = parseCli(argv)
   if (a.print || !process.stdout.isTTY || !process.stdin.isTTY) return (await import('./print.ts')).runPrint(a)
-  return 0
+  return (await import('../tui/app/start.tsx')).startTui(a)
 }
 
 export async function main(): Promise<void> {

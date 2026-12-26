@@ -1,5 +1,5 @@
-import type { CellBuffer } from './buffer.ts'
-import { type Color, DEFAULT, gradient, mix } from './color.ts'
+import { Attr, type CellBuffer, glyph } from './buffer.ts'
+import { type Color, type ColorDepth, DEFAULT, gradient, mix, readable } from './color.ts'
 import type { Line } from './spans.ts'
 import type { Theme } from './theme.ts'
 import { graphemes, graphemeWidth } from './width.ts'
@@ -23,8 +23,18 @@ function maxRadius(w: number, h: number, o: { x: number; y: number }): number {
 export const rippleRadius = (elapsed: number, w: number, h: number, o: { x: number; y: number }): number =>
   easeOut(clamp01(elapsed / RIPPLE_MS)) * (maxRadius(w, h, o) + 5)
 
-/** Expanding purple wave drawn over a finished frame. Text is kept; noise only lands on blank cells. */
-export function ripple(buf: CellBuffer, elapsed: number, origin: { x: number; y: number }, theme: Theme): CellBuffer {
+/** Lines, blocks and shapes such as the slider's dots are drawing, not text. */
+const isText = (g: string): boolean => {
+  const c = g.codePointAt(0)!
+  return c > 32 && !(c >= 0x2500 && c <= 0x25ff)
+}
+
+/**
+ * Expanding purple wave drawn over a finished frame. Text is kept and stays at
+ * 4.5:1 or better on the mixed background; noise only lands well away from it.
+ * The frame underneath is never changed, so colours return with the next one.
+ */
+export function ripple(buf: CellBuffer, elapsed: number, origin: { x: number; y: number }, theme: Theme, depth: ColorDepth = 'truecolor'): CellBuffer {
   const p = elapsed / RIPPLE_MS
   if (p < 0 || p >= 1) return buf
   const radius = rippleRadius(elapsed, buf.width, buf.height, origin)
@@ -40,8 +50,13 @@ export function ripple(buf: CellBuffer, elapsed: number, origin: { x: number; y:
       const n = noise(x, y, Math.floor(elapsed / 66))
       const color = gradient(theme.ripple, clamp01(k * 1.1 - 0.1))
       buf.tint(x, y, bg => ({ bg: mix(bg === DEFAULT ? theme.background : bg, color, k * (0.45 + 0.2 * n)) }))
-      if (behind > -front && behind < front && n < 0.3 * k && buf.isBlank(x, y)) {
-        const i = y * buf.width + x
+      const i = y * buf.width + x
+      const g = glyph(buf.ch[i]!)
+      if (isText(g)) {
+        const fg = buf.fg[i]!
+        buf.fg[i] = readable(fg === DEFAULT ? theme.text : fg, buf.bg[i]!, 4.5, depth)
+        buf.attrs[i]! &= ~Attr.dim
+      } else if (behind > -front && behind < front && n < 0.3 * k && buf.isBlank(x, y) && [i - 1, i + 1].every(j => buf.wide[j] !== 0 && !isText(glyph(buf.ch[j] ?? 32)))) {
         buf.setCell(x, y, n < 0.08 ? '▓' : n < 0.17 ? '▒' : '░', 1, { fg: color, bg: buf.bg[i]! })
       }
     }
