@@ -17,7 +17,6 @@ export interface PluginParts {
   servers: ServerConfig[]
   hooks: Hook[]
 }
-export const NO_PLUGINS: PluginParts = { skills: [], agents: [], commands: [], servers: [], hooks: [] }
 
 export interface Ecosystem {
   report: Report

@@ -12,6 +12,7 @@ export interface CommandDef {
   allowedTools: string[]
   argumentHint?: string
   args: string[]
+  pluginRoot?: string
 }
 const KNOWN = ['description', 'argument-hint', 'arguments', 'allowed-tools', 'disable-model-invocation', 'user-invocable', 'name']
 
@@ -22,7 +23,7 @@ export function loadCommands(ws: Workspace, extra: Place[], report: Report): Map
       try {
         const { data, body, warning } = readMarkdown(file)
         if (warning) report.warn(file, warning)
-        const rel = path.relative(p.dir, file).replace(/\.md$/i, '').split(path.sep).join(':')
+        const rel = (path.relative(p.dir, file) || path.basename(file)).replace(/\.md$/i, '').split(path.sep).join(':')
         if (/[\s/()]/.test(rel)) {
           report.error(file, 'has a name that cannot be used as a command')
           continue
@@ -30,7 +31,7 @@ export function loadCommands(ws: Workspace, extra: Place[], report: Report): Map
         report.unsupported(file, data, KNOWN)
         const hint = str(data['argument-hint'])
         const first = body.split('\n').find(l => l.trim())?.replace(/^#+\s*/, '').slice(0, 100)
-        all.push({ name: p.plugin ? `${p.plugin}:${rel}` : rel, description: str(data.description) ?? first ?? '', file, scope: p.scope, body, allowedTools: list(data['allowed-tools']) ?? [], args: list(data.arguments) ?? [], ...(hint ? { argumentHint: hint } : {}) })
+        all.push({ name: p.plugin ? `${p.plugin}:${rel}` : rel, description: str(data.description) ?? first ?? '', file, scope: p.scope, body, allowedTools: list(data['allowed-tools']) ?? [], args: list(data.arguments) ?? [], ...(hint ? { argumentHint: hint } : {}), ...(p.root ? { pluginRoot: p.root } : {}) })
       } catch (e) {
         report.error(file, `${(e as Error).message}; not loaded`)
       }

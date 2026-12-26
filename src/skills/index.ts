@@ -21,6 +21,7 @@ export interface Skill {
   argumentHint?: string
   /** Names for $name placeholders. */
   args: string[]
+  pluginRoot?: string
 }
 
 const KNOWN = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools', 'disable-model-invocation', 'user-invocable', 'argument-hint', 'arguments', 'when_to_use', 'version']
@@ -43,10 +44,12 @@ function skillDirs(root: string): string[] {
     for (const n of names) if (n !== 'node_modules' && n !== '.git' && statSync(path.join(dir, n), { throwIfNoEntry: false })?.isDirectory()) walk(path.join(dir, n), depth + 1)
   }
   walk(root, 0)
+  // A single skill given by its own directory.
+  if (!out.length && existsSync(path.join(root, 'SKILL.md'))) out.push(root)
   return out
 }
 
-export function readSkill(dir: string, scope: Scope, report: Report, plugin?: string): Skill | undefined {
+export function readSkill(dir: string, scope: Scope, report: Report, plugin?: string, root?: string): Skill | undefined {
   const file = path.join(dir, 'SKILL.md')
   try {
     const { data, warning } = readMarkdown(file)
@@ -79,6 +82,7 @@ export function readSkill(dir: string, scope: Scope, report: Report, plugin?: st
       manual: data['user-invocable'] !== false,
       args: list(data.arguments) ?? [],
       ...(hint ? { argumentHint: hint } : {}),
+      ...(root ? { pluginRoot: root } : {}),
     }
   } catch (e) {
     report.error(file, `${(e as Error).message}; not loaded`)
@@ -87,7 +91,7 @@ export function readSkill(dir: string, scope: Scope, report: Report, plugin?: st
 }
 
 export function loadSkills(ws: Workspace, extra: Place[], report: Report): Map<string, Skill> {
-  const all = [...places(ws, 'skills'), ...extra].flatMap(p => skillDirs(p.dir).flatMap(d => readSkill(d, p.scope, report, p.plugin) ?? []))
+  const all = [...places(ws, 'skills'), ...extra].flatMap(p => skillDirs(p.dir).flatMap(d => readSkill(d, p.scope, report, p.plugin, p.root) ?? []))
   return firstOfName(all, 'skill', report)
 }
 

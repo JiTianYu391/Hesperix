@@ -6,7 +6,7 @@ Hesperix 直接读取其他 Agent 的配置文件，**只读不写**。下表说
 - 🟡 部分支持：能用，但有「限制」一列里的差别
 - ❌ 不支持
 
-遇到不支持的字段会忽略，并在 `/doctor` 里列出。规范以 2026-12 查到的官方文档为准。测试在 `test/unit/ecosystem.test.ts`、`test/unit/mcp.test.ts`、`test/e2e/`。
+遇到不支持的字段会忽略，并在 `/doctor` 里列出。规范以 2026-12 查到的官方文档为准。测试在 `test/unit/ecosystem.test.ts`、`test/unit/mcp.test.ts`、`test/unit/plugins.test.ts`、`test/e2e/`。
 
 ## Claude Code
 
@@ -20,7 +20,7 @@ Hesperix 直接读取其他 Agent 的配置文件，**只读不写**。下表说
 | 权限规则（`settings.json` 的 `permissions`） | 🟡 | `allow`、`ask`、`deny`。`defaultMode`、`additionalDirectories` 忽略。看不懂的放行规则不生效，看不懂的拒绝规则按更严格处理 |
 | `.mcp.json` | ✅ | stdio、http、sse，`${VAR}`、`${VAR:-默认}`、`headers`、`env` |
 | 用户级 MCP（`~/.claude.json`） | 🟡 | 不自动读取，用 `hesperix mcp import --from claude` 导入 |
-| 插件 | ❌ | 计划中 |
+| 插件 | 🟡 | 从本地目录或 git 安装（`hesperix plugin install`），固定到 commit。支持 skills、commands、agents、hooks、MCP 服务器和 `.claude-plugin/marketplace.json` 里同仓库的插件（`--plugin`）。不支持 LSP、output styles、workflows、themes、monitors、`bin/`、`userConfig`、依赖、npm 等其他来源、自动更新 |
 
 ## Codex
 
@@ -70,3 +70,15 @@ Hesperix 直接读取其他 Agent 的配置文件，**只读不写**。下表说
 ## 优先级
 
 项目 > 用户；同级内 `.hesperix` > `.agents` > `.claude`；离当前目录近的优先。同名时整项覆盖，不合并字段。
+
+## Agent Client Protocol（`hesperix acp`）
+
+| 功能 | 状态 | 限制 |
+| --- | --- | --- |
+| 协议 v1：新建、加载、恢复、列出、关闭会话，提示、取消 | ✅ | 用官方 SDK 的客户端端到端测试（`test/e2e/acp.test.ts`）；没有在真实编辑器里测过 |
+| 工具调用、diff、计划、思考、用量、斜杠命令、权限询问 | ✅ | diff 按修改片段发送，不是整个文件 |
+| 模式、模型、思考强度（含 supercode）选择 | ✅ | |
+| 编辑器传入的 MCP 服务器 | ✅ | |
+| 图片、嵌入的文件内容 | 🟡 | 音频不支持 |
+| 编辑器的文件和终端接口（`fs/*`、`terminal/*`） | ❌ | 直接读写磁盘，看不到编辑器里未保存的内容 |
+| 项目信任确认 | 🟡 | 不在编辑器里询问：未批准的项目 MCP 服务器和 hooks 不会运行，在终端里确认一次即可 |

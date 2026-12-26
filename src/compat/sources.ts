@@ -38,6 +38,8 @@ export interface Place {
   dir: string
   scope: Scope
   plugin?: string
+  /** Installation directory of that plugin. */
+  root?: string
 }
 
 /** Directories from the working directory up to the repository root, nearest first. */
@@ -68,6 +70,7 @@ export function places(ws: Workspace, kind: 'skills' | 'agents' | 'commands'): P
 
 /** Markdown files below a directory, sorted, with bounded depth. */
 export function markdownFiles(dir: string, depth = 4): string[] {
+  if (statSync(dir, { throwIfNoEntry: false })?.isFile()) return [dir]
   const out: string[] = []
   const walk = (d: string, left: number) => {
     let names: string[]

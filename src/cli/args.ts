@@ -81,7 +81,7 @@ export const helpText = (): string => {
   ${c} -p "任务"              不打开界面，直接输出结果；可用管道传入内容
   ${c} provider add|list|test|remove
   ${c} mcp add|list|remove|import
-  ${c} plugin install|list|remove
+  ${c} plugin install|list|remove|enable|disable
   ${c} doctor                 列出加载了哪些配置
   ${c} acp                    供编辑器调用（Agent Client Protocol）
   ${c} update                 检查新版本
@@ -107,7 +107,7 @@ export const helpText = (): string => {
   ${c} -p "task"              print the result without an interface; input can be piped in
   ${c} provider add|list|test|remove
   ${c} mcp add|list|remove|import
-  ${c} plugin install|list|remove
+  ${c} plugin install|list|remove|enable|disable
   ${c} doctor                 show which configuration was loaded
   ${c} acp                    serve an editor (Agent Client Protocol)
   ${c} update                 check for a new version

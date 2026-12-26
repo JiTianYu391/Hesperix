@@ -46,7 +46,7 @@ export function loadAgents(ws: Workspace, extra: Place[], report: Report): Map<s
         const effort = str(data.effort)
         const tools = list(data.tools)
         all.push({
-          name: p.plugin ? `${p.plugin}:${base}` : base, description: description.replace(/\s+/g, ' ').slice(0, 1024), file, scope: p.scope, prompt: body, disallowed: list(data.disallowedTools) ?? [], plan: mode === 'plan', skills: list(data.skills) ?? [],
+          name: p.plugin ? `${p.plugin}:${base}` : base, description: description.replace(/\s+/g, ' ').slice(0, 1024), file, scope: p.scope, prompt: p.root ? body.replaceAll('${CLAUDE_PLUGIN_ROOT}', p.root) : body, disallowed: list(data.disallowedTools) ?? [], plan: mode === 'plan', skills: list(data.skills) ?? [],
           ...(tools && !tools.includes('*') ? { tools } : {}),
           ...(turns > 0 ? { maxTurns: turns } : {}),
           ...(model?.includes('/') ? { model } : {}),

@@ -457,7 +457,7 @@ export class Agent {
       const diffs = tool.preview?.(input, where)
       if (!ask) return { out: { text: `Not permitted: this needs the user's confirmation, and nobody can be asked in this run.${d.reason ? ` (${d.reason})` : ''}`, isError: true } }
       const always = d.firm ? undefined : suggestRule(access)
-      const a = await ask({ tool: tool.name, title: `${tool.label}(${tool.title(input)})`, access, ...(access.kind === 'command' ? { detail: access.command } : access.kind === 'tool' ? { detail: JSON.stringify(raw, null, 2) } : {}), ...(diffs ? { diffs } : {}), ...(d.reason ? { reason: d.reason } : {}), ...(always ? { always } : {}), ...(this.o.name ? { agent: this.o.name } : {}) }, signal)
+      const a = await ask({ id: c.id, tool: tool.name, title: `${tool.label}(${tool.title(input)})`, access, ...(access.kind === 'command' ? { detail: access.command } : access.kind === 'tool' ? { detail: JSON.stringify(raw, null, 2) } : {}), ...(diffs ? { diffs } : {}), ...(d.reason ? { reason: d.reason } : {}), ...(always ? { always } : {}), ...(this.o.name ? { agent: this.o.name } : {}) }, signal)
       if (signal.aborted) return { out: { text: 'Interrupted by the user before it ran.', isError: true } }
       if (a.type === 'deny') {
         const why = a.reason?.trim()

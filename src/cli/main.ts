@@ -21,6 +21,10 @@ async function dispatch(argv: string[]): Promise<number> {
       return (await import('./provider.ts')).providerCommand(argv.slice(1))
     case 'mcp':
       return (await import('./mcp.ts')).mcpCommand(argv.slice(1))
+    case 'plugin':
+      return (await import('./plugin.ts')).pluginCommand(argv.slice(1))
+    case 'acp':
+      return (await import('../acp/server.ts')).acpCommand()
     case 'doctor':
       return (await import('./doctor.ts')).doctorCommand()
   }

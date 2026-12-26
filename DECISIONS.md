@@ -90,3 +90,12 @@
 - **`-p --supercode` 不再确认计划**：命令行已明确要求，计划打印到 stderr。
 - **上限**：`config.json` 的 `supercode.concurrency`（6）、`maxAgents`（40）、`tokenBudget`（不限）。
 - **同一次运行的所有子 Agent 系统提示词和工具列表完全相同**，角色写在第一条消息里，角色限制在执行层拦截。
+
+## 插件与 ACP（阶段 6，2026-12-26）
+
+- **插件格式沿用 `.claude-plugin/plugin.json`**（官方 plugins-reference 文档）：`commands`、`agents` 路径替换默认目录，`skills` 追加，hooks 和 MCP 合并。名称加 `插件名:` 前缀。
+- **安装就是复制文件**：先放进临时目录，列出全部内容（hooks 和 MCP 显示完整命令），同意后移入 `~/.hesperix/plugins/installed/<名称>/<commit>`。安装过程不运行插件里的任何东西；git 关掉 hooks 和 `ext::` 协议；指向插件外的符号链接直接拒绝。
+- **不自动更新**：再次 `install` 就是更新，会重新列出内容。安装时已经同意，所以运行时不再逐项确认。
+- **本地目录也复制**，之后改源目录不影响已安装的版本，`commit` 一栏记文件内容的哈希。
+- **ACP 用官方 SDK 的稳定 v1**。v2 仍是预览。
+- **ACP 不收 API key**：没有配置模型时返回「需要登录」，支持终端登录的编辑器会打开 `hesperix provider add`。

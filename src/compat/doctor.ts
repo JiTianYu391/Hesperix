@@ -24,6 +24,7 @@ export function doctorText(rt: Runtime): string {
   section('Skills', kind('skill'))
   section(L('子 Agent', 'Sub-agents'), kind('agent'))
   section(L('命令', 'Commands'), kind('command'))
+  section(L('插件', 'Plugins'), kind('plugin'))
   section('Hooks', eco.hooks.map(h => `${h.event}${h.matcher ? `(${h.matcher})` : ''}: \`${h.command}\` — ${h.on ? L('启用', 'on') : L('未启用', 'off')} — \`${at(h.source)}\``))
   section('MCP', (rt.mcp?.servers ?? []).map(s => `${s.config.name}: ${mcpStatus(s.status)}${s.status === 'ready' ? ` · ${s.tools.length} ${L('个工具', 'tools')} · ${s.era === 'modern' ? L('新版协议', 'current protocol') : L('旧版协议', 'legacy protocol')}` : ''}${s.error ? ` · ${s.error.split('\n')[0]}` : ''} — \`${at(s.config.source)}\``))
   section(L('设置文件', 'Settings files'), kind('settings'))

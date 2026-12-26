@@ -11,6 +11,8 @@ export type PermissionMode = 'plan' | 'default' | 'accept-edits'
 export const MODES: PermissionMode[] = ['default', 'accept-edits', 'plan']
 
 export interface PermissionRequest {
+  /** The tool call this is about. */
+  id?: string
   tool: string
   title: string
   access: Access

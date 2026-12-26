@@ -16,7 +16,7 @@ import type { CommandDef } from '../compat/commands.ts'
 import type { Ecosystem } from '../compat/ecosystem.ts'
 import type { Trust } from '../compat/trust.ts'
 import type { Hook, Hooks } from '../hooks/index.ts'
-import type { ServerConfig } from '../mcp/config.ts'
+import type { ServerConfig, ServerSpec } from '../mcp/config.ts'
 import type { McpManager } from '../mcp/manager.ts'
 import { parseRule, type Rule } from '../permission/rules.ts'
 import type { Skill } from '../skills/index.ts'
@@ -53,6 +53,8 @@ export interface TrustItem {
   source: string
 }
 export interface PrepareOptions {
+  /** MCP servers handed over by the program that started us. */
+  servers?: { name: string; spec: ServerSpec }[]
   /** Accept the project's servers, hooks and rules without asking, for this run only. */
   trustProject?: boolean
   confirm?: {
@@ -235,14 +237,20 @@ export class Runtime {
 
   /** Loads skills, hooks, servers and the rest. Until then the program works without them. */
   async prepare(o: PrepareOptions = {}): Promise<void> {
-    const [{ loadEcosystem, NO_PLUGINS }, { Report }, { Trust }, { Hooks }, { describeServer }, { McpManager }, skills, mcp, template, md, instructions, toolNames] = await Promise.all([
-      import('../compat/ecosystem.ts'), import('../compat/sources.ts'), import('../compat/trust.ts'), import('../hooks/index.ts'), import('../mcp/config.ts'), import('../mcp/manager.ts'),
+    const [{ loadEcosystem }, { loadPlugins }, { Report }, { Trust }, { Hooks }, { describeServer }, { McpManager }, skills, mcp, template, md, instructions, toolNames] = await Promise.all([
+      import('../compat/ecosystem.ts'), import('../hooks/plugins.ts'), import('../compat/sources.ts'), import('../compat/trust.ts'), import('../hooks/index.ts'), import('../mcp/config.ts'), import('../mcp/manager.ts'),
       import('../skills/index.ts'), import('../mcp/tools.ts'), import('../compat/template.ts'), import('../compat/markdown-file.ts'), import('../compat/instructions.ts'), import('../compat/tool-names.ts'),
     ])
     this.parts = { skills, mcp, template, md, instructions }
     this.toolNames = toolNames.names
     const report = new Report()
-    const eco = loadEcosystem(this.ws, this.config, report, NO_PLUGINS)
+    const eco = loadEcosystem(this.ws, this.config, report, loadPlugins(report))
+    for (const s of o.servers ?? []) {
+      const c: ServerConfig = { ...s, scope: 'user', source: L('编辑器', 'the editor'), key: `editor:${s.name}` }
+      const i = eco.servers.findIndex(x => x.name === s.name)
+      if (i < 0) eco.servers.push(c)
+      else eco.servers[i] = c
+    }
     const trust = new Trust(this.ws.root)
     this.showServer = describeServer
     const items = [...eco.servers.filter(c => c.scope === 'project').map(c => ({ item: this.describe(c), key: c.key })), ...eco.hooks.filter(h => h.scope === 'project').map(h => ({ item: this.describe(h), key: h.key }))]
@@ -334,7 +342,7 @@ export class Runtime {
     const { template, md, skills } = this.parts!
     const own = this.rulesOf(s, `skill ${s.name}`)
     rules.push(...own)
-    const body = template.fillArguments(md.readMarkdown(s.file).body, args, s.args, { CLAUDE_SKILL_DIR: s.dir, CLAUDE_PROJECT_DIR: this.ws.root, CLAUDE_SESSION_ID: this.store.id })
+    const body = template.fillArguments(md.readMarkdown(s.file).body, args, s.args, { CLAUDE_SKILL_DIR: s.dir, ...(s.pluginRoot ? { CLAUDE_PLUGIN_ROOT: s.pluginRoot } : {}), CLAUDE_PROJECT_DIR: this.ws.root, CLAUDE_SESSION_ID: this.store.id })
     return skills.skillText(s, await template.fillCommands(body, c => this.inline(c, own, s.name, signal)))
   }
   /** Only a source the user trusts may bring its own permissions, and rules never outrank a deny. */
@@ -383,7 +391,7 @@ export class Runtime {
       this.skillRules.push(...own)
       this.keepRules = true
       const { template } = this.parts
-      const text = await template.fillCommands(template.fillArguments(d.body, args, d.args, { CLAUDE_PROJECT_DIR: this.ws.root }), x => this.inline(x, own, `/${c.name}`, signal))
+      const text = await template.fillCommands(template.fillArguments(d.body, args, d.args, { CLAUDE_PROJECT_DIR: this.ws.root, ...(d.pluginRoot ? { CLAUDE_PLUGIN_ROOT: d.pluginRoot } : {}) }), x => this.inline(x, own, `/${c.name}`, signal))
       return { ...withMentions(text, this.ws.cwd, f => this.permissions.check({ kind: 'read', paths: [f] }).type === 'allow'), label: typed }
     }
     const s = this.mcp!.servers.find(x => c.name.startsWith(`mcp__${x.config.name}__`))!
