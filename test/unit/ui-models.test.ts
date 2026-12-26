@@ -34,8 +34,9 @@ describe('working line', () => {
   it('looks as specified', () => {
     expect(lineText(draw(state({ verb: 'Hesperixing' }), 15_000)).slice(1)).toBe(' Hesperixing… (15s • thinking with xhigh effort)')
     expect(lineText(draw(state({ verb: 'Hesperixing', effort: undefined }), 15_000)).slice(1)).toBe(' Hesperixing… (15s • thinking)')
-    expect(lineText(draw(state({ verb: 'Hesperixing', phase: 'writing', tokens: 1234, lastData: 48_000 }), 48_000)).slice(1)).toBe(' Hesperixing… (48s • ↓ 1.2k tokens • esc 中断)')
-    expect(lineText(draw(state({ phase: 'writing', lastData: 16_000, tokens: 9, thought: { at: 15_000, ms: 8000 } }), 16_000))).toContain('thought for 8s')
+    expect(lineText(draw(state({ verb: 'Hesperixing', phase: 'writing', received: 1234, lastData: 48_000 }), 48_000)).slice(1)).toBe(' Hesperixing… (48s • ↓ 1.2k tokens • esc 中断)')
+    expect(lineText(draw(state({ phase: 'writing', lastData: 16_000, received: 9, thought: { at: 15_000, ms: 8000 } }), 16_000))).toContain('thought for 8s')
+    expect(lineText(draw(state({ verb: 'V', received: 735, effort: 'high' }), 19_000)).slice(1)).toBe(' V… (19s • ↓ 735 tokens • thinking with high effort)')
     // No numbers are invented when the vendor reports none.
     expect(lineText(draw(state({ phase: 'writing', lastData: 48_000 }), 48_000))).not.toContain('token')
   })
@@ -44,13 +45,13 @@ describe('working line', () => {
       for (const platform of ['linux', 'win32']) {
         const frames = starFrames({ platform, plain: false })
         const widths = new Set<number>()
-        for (let t = 15_000; t < 16_000; t += 33) widths.add(lineWidth(draw(state({ phase, tokens: 1200, lastData: t }), t, 100, { frames })))
+        for (let t = 15_000; t < 16_000; t += 33) widths.add(lineWidth(draw(state({ phase, received: 1200, lastData: t }), t, 100, { frames })))
         expect(widths.size).toBe(1)
       }
-    for (let w = 1; w < 60; w++) expect(lineWidth(draw(state({ phase: 'writing', tokens: 1200 }), 15_000, w))).toBeLessThanOrEqual(w)
+    for (let w = 1; w < 60; w++) expect(lineWidth(draw(state({ phase: 'writing', received: 1200 }), 15_000, w))).toBeLessThanOrEqual(w)
   })
   it('drops tokens, then time, then effort when narrow', () => {
-    const at = (w: number, p: WorkState['phase']) => lineText(draw(state({ phase: p, tokens: 1200, verb: 'Ab' }), 15_000, w))
+    const at = (w: number, p: WorkState['phase']) => lineText(draw(state({ phase: p, received: 1200, verb: 'Ab' }), 15_000, w))
     expect(at(34, 'writing')).toMatch(/15s • ↓ 1\.2k tokens\)$/)
     expect(at(20, 'writing')).toMatch(/\(15s\)$/)
     expect(at(36, 'thinking')).toMatch(/\(thinking with xhigh effort\)$/)

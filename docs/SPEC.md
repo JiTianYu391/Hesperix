@@ -177,6 +177,7 @@ export function formatModelName(id) {
 - **动词**：默认 `Hesperixing…`，每轮随机换一个，词表自己原创（黄昏、星空、航行主题，中英文各一套），用户可在配置里增删。不要照搬 Claude Code 的词表。
 - **流光**：约 3 个字宽的亮色带从左到右扫过动词；等待首个 token 时较慢，接收输出时较快。
 - **括号内容**：耗时 • 状态。正在思考时显示 `thinking with <档位> effort`；不知道档位就只显示 `thinking`。思考结束后短暂显示 `thought for 8s`，随后显示 token 数。只显示真实数据，接口没返回 token 用量时不估算。
+  - token 数写成 `↓ 1.6k tokens`，只显示模型输出，思考时也显示，顺序为 `(19s • ↓ 735 tokens • thinking with high effort)`（2026-12-26 追加，对照 Claude Code 用户贴出的实际输出）。
 - 超过约 10 秒没有任何数据，整行渐变为警示色，提示可能卡住；恢复后变回来。
 - 结束后留下一行静态文字：`✻ 用时 1m 12s`。
 - 终端太窄时依次省略 token、耗时、强度，不换行。

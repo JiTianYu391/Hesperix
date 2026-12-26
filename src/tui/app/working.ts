@@ -35,8 +35,8 @@ export interface WorkState {
   effort?: string | undefined
   /** End of the last thinking block and how long it took. */
   thought?: { at: number; ms: number } | undefined
-  /** Output tokens reported by the vendor in this turn. */
-  tokens?: number | undefined
+  /** Output tokens of this turn as reported by the vendor, never estimated. */
+  received?: number | undefined
   retry?: { attempt: number; max: number; until: number; why: string } | undefined
 }
 export interface WorkStyle {
@@ -82,15 +82,17 @@ export function workingLine(w: WorkState, s: WorkStyle): Line {
   const time: Line = [{ text: duration(now - w.t0), style: dim }]
   const extra: { line: Line; drop: number }[] = [{ line: time, drop: 2 }]
   const say = (text: string, drop: number) => extra.push({ line: [{ text, style: dim }], drop })
+  const tokens = () => w.received && say(`↓ ${count(w.received)} tokens`, 1)
   if (alarm) say(L(`${duration(quiet)} 没有收到数据，可能卡住了`, `no data for ${duration(quiet)}, may be stuck`), 3)
   else if (w.phase === 'retry' && w.retry) say(L(`${w.retry.why}，${Math.max(0, Math.ceil((w.retry.until - now) / 1000))}s 后重试 ${w.retry.attempt}/${w.retry.max}`, `${w.retry.why}, retry ${w.retry.attempt}/${w.retry.max} in ${Math.max(0, Math.ceil((w.retry.until - now) / 1000))}s`), 3)
   else if (w.phase === 'asking') say(L('等待确认', 'waiting for you'), 3)
   else if (w.phase === 'compacting') say(L('压缩上下文', 'compacting'), 3)
   else if (w.phase === 'thinking') {
+    tokens()
     if (w.effort) extra.push({ line: [{ text: 'thinking with ', style: dim }, ...effortSpans(w.effort, t, s.info, w.effort, now, s.animation).line, { text: ' effort', style: dim }], drop: 3 })
     else say('thinking', 3)
   } else if (w.thought && now - w.thought.at < 3000) say(`thought for ${duration(w.thought.ms)}`, 3)
-  else if (w.tokens) say(`↓ ${count(w.tokens)} tokens`, 1)
+  else tokens()
   extra.push({ line: [{ text: L('esc 中断', 'esc to interrupt'), style: dim }], drop: 0 })
   if (w.phase === 'thinking' || w.phase === 'waiting') extra.pop()
   // Too narrow: drop the hint, tokens, time and effort in that order; never wrap.

@@ -7,7 +7,7 @@ import { findKeyword } from '../../core/keyword.ts'
 import { withMentions } from '../../core/mentions.ts'
 import { Runtime } from '../../core/runtime.ts'
 import type { LoadedSession } from '../../core/session.ts'
-import { textOf, type UserMessage } from '../../core/types.ts'
+import { textOf, type Usage, type UserMessage } from '../../core/types.ts'
 import type { PermissionAnswer, PermissionMode, PermissionRequest } from '../../permission/engine.ts'
 import { displayPath } from '../../permission/paths.ts'
 import { errorAdvice } from '../../providers/errors.ts'
@@ -236,6 +236,12 @@ export class UI {
     delete this.live.text
   }
 
+  /** Output tokens of the finished requests of this turn. */
+  private counted = 0
+  private countTokens(u: Usage): void {
+    if (this.work) this.work.received = this.counted + u.output
+  }
+
   private onEvent(e: AgentEvent): void {
     const w = this.work
     if (w && e.type !== 'notice' && e.type !== 'agent') w.lastData = Date.now()
@@ -274,10 +280,14 @@ export class UI {
         break
       }
       case 'usage':
+        this.countTokens(e.usage)
         break
       case 'assistant':
         this.settle()
-        if (w && e.message.usage) w.tokens = (w.tokens ?? 0) + e.message.usage.output
+        if (e.message.usage) {
+          this.countTokens(e.message.usage)
+          this.counted = w?.received ?? 0
+        }
         if (e.message.stop === 'aborted') this.discard()
         break
       case 'retry':
@@ -410,6 +420,7 @@ export class UI {
   async working(f: (signal: AbortSignal) => Promise<TurnResult | null>): Promise<TurnResult | null> {
     const t0 = Date.now()
     this.abort = new AbortController()
+    this.counted = 0
     this.work = { phase: 'waiting', t0, lastData: t0, verb: pickVerb(this.rt.config.verbs) }
     this.bump()
     let r: TurnResult | null = null
