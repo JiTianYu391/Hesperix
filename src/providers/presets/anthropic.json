@@ -1,0 +1,46 @@
+{
+  "id": "anthropic",
+  "name": "Anthropic",
+  "region": "global",
+  "env": [
+    "ANTHROPIC_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "官方 API",
+        "en": "Official API"
+      },
+      "protocol": "anthropic",
+      "baseURL": "https://api.anthropic.com",
+      "adapter": {
+        "thinking": "adaptive",
+        "thinkingDisplay": true,
+        "cacheControl": true,
+        "eagerToolInput": true,
+        "cacheMinutes": 5
+      },
+      "search": {
+        "kind": "anthropic",
+        "types": [
+          "web_search_20260318",
+          "web_search_20250305"
+        ]
+      },
+      "models": {
+        "path": "/v1/models"
+      }
+    }
+  ],
+  "keyUrl": "https://platform.claude.com/keys",
+  "docs": [
+    "https://platform.claude.com/docs/en/api/models-list",
+    "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool",
+    "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+  ],
+  "modelsDev": [
+    "anthropic"
+  ]
+}

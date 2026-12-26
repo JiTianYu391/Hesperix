@@ -1,0 +1,34 @@
+{
+  "id": "lmstudio",
+  "name": "LM Studio",
+  "region": "local",
+  "env": [],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "local",
+      "label": {
+        "zh": "本机",
+        "en": "This computer"
+      },
+      "protocol": "openai",
+      "baseURL": "http://localhost:1234/v1",
+      "models": {
+        "url": "http://localhost:1234/api/v1/models"
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content",
+          "reasoning"
+        ]
+      }
+    }
+  ],
+  "keyless": true,
+  "keyUrl": "https://lmstudio.ai/",
+  "docs": [
+    "https://lmstudio.ai/docs/developer/openai-compat",
+    "https://lmstudio.ai/docs/developer/rest/list"
+  ],
+  "modelsDev": []
+}

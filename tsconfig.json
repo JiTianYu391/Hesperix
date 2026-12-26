@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "module": "NodeNext", "moduleResolution": "NodeNext", "lib": ["ES2024", "DOM.AsyncIterable", "ESNext.Disposable"],
+    "strict": true, "noUncheckedIndexedAccess": false, "noImplicitOverride": true, "noFallthroughCasesInSwitch": true, "noUnusedLocals": true,
+    "jsx": "react-jsx", "types": ["node"], "skipLibCheck": true, "noEmit": true, "isolatedModules": true, "allowImportingTsExtensions": true, "resolveJsonModule": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true
+  },
+  "include": ["src", "test", "scripts/*.ts"]
+}

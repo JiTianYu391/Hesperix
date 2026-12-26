@@ -1,0 +1,154 @@
+{
+  "id": "kimi",
+  "name": "Kimi (Moonshot)",
+  "region": "cn",
+  "env": [
+    "MOONSHOT_API_KEY",
+    "KIMI_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "cn",
+      "label": {
+        "zh": "国内 · 按量计费（platform.kimi.com）",
+        "en": "China · pay as you go (platform.kimi.com)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.moonshot.cn/v1",
+      "keyUrl": "https://platform.kimi.com/console/api-keys",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        },
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        },
+        "cacheMinutes": 5
+      },
+      "search": {
+        "kind": "kimi",
+        "url": "https://api.moonshot.cn/v1/tools/search"
+      },
+      "models": {
+        "path": "/models"
+      }
+    },
+    {
+      "id": "global",
+      "label": {
+        "zh": "国际 · 按量计费（platform.kimi.ai）",
+        "en": "Global · pay as you go (platform.kimi.ai)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.moonshot.ai/v1",
+      "keyUrl": "https://platform.kimi.ai/console/api-keys",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        },
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        },
+        "cacheMinutes": 5
+      },
+      "modelsDev": [
+        "moonshotai"
+      ],
+      "search": {
+        "kind": "kimi",
+        "url": "https://api.moonshot.ai/v1/tools/search"
+      },
+      "models": {
+        "path": "/models"
+      }
+    },
+    {
+      "id": "code-cn",
+      "label": {
+        "zh": "Kimi Code 套餐 · 国内",
+        "en": "Kimi Code plan · China"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.kimi.com/coding/v1",
+      "keyUrl": "https://www.kimi.com/code/docs/en/",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        },
+        "cacheMinutes": 5
+      },
+      "modelsDev": [
+        "kimi-code-plan-cn"
+      ],
+      "models": {
+        "path": "/models"
+      }
+    },
+    {
+      "id": "code-global",
+      "label": {
+        "zh": "Kimi Code 套餐 · 国际",
+        "en": "Kimi Code plan · global"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.kimi.ai/coding/v1",
+      "keyUrl": "https://www.kimi.com/code/docs/en/",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "thinking": {
+            "type": "disabled"
+          }
+        },
+        "cacheMinutes": 5
+      },
+      "modelsDev": [
+        "kimi-code-plan-global"
+      ],
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyNote": {
+    "zh": "国内站、国际站和 Kimi Code 套餐的 key 互不通用，请选和 key 来源一致的一项。",
+    "en": "Keys from the China site, the global site and the Kimi Code plan are not interchangeable; pick the one that issued yours."
+  },
+  "docs": [
+    "https://platform.kimi.com/docs/api/overview",
+    "https://platform.kimi.ai/docs/api/overview",
+    "https://platform.kimi.com/docs/api/list-models",
+    "https://platform.kimi.com/docs/guide/use-reasoning-effort",
+    "https://www.kimi.com/code/docs/en/",
+    "https://platform.kimi.ai/docs/guide/context-caching"
+  ],
+  "modelsDev": [
+    "moonshotai-cn"
+  ]
+}

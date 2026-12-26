@@ -1,0 +1,151 @@
+{
+  "id": "qwen",
+  "name": "通义千问 (阿里云百炼)",
+  "region": "cn",
+  "env": [
+    "DASHSCOPE_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "cn",
+      "label": {
+        "zh": "北京 · 通用域名",
+        "en": "Beijing · shared domain"
+      },
+      "protocol": "openai",
+      "baseURL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "keyUrl": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "enable_thinking": false
+        }
+      }
+    },
+    {
+      "id": "workspace",
+      "label": {
+        "zh": "业务空间专属域名（官方推荐）",
+        "en": "Workspace domain (recommended by Alibaba)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://{workspaceId}.{region}.maas.aliyuncs.com/compatible-mode/v1",
+      "keyUrl": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "enable_thinking": false
+        }
+      },
+      "params": [
+        {
+          "name": "workspaceId",
+          "label": {
+            "zh": "业务空间 ID（控制台「业务空间详情」页）",
+            "en": "Workspace ID (console, workspace details)"
+          },
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        {
+          "name": "region",
+          "label": {
+            "zh": "地域 ID",
+            "en": "Region ID"
+          },
+          "default": "cn-beijing",
+          "options": [
+            "cn-beijing",
+            "ap-southeast-1",
+            "us-east-1",
+            "eu-central-1",
+            "ap-northeast-1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "intl",
+      "label": {
+        "zh": "新加坡 · 通用域名",
+        "en": "Singapore · shared domain"
+      },
+      "protocol": "openai",
+      "baseURL": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "keyUrl": "https://bailian.console.aliyun.com/ap-southeast-1/model/settings/api-key",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "enable_thinking": false
+        }
+      },
+      "modelsDev": [
+        "alibaba"
+      ]
+    },
+    {
+      "id": "coding",
+      "label": {
+        "zh": "Coding Plan 套餐（key 以 sk-sp- 开头）",
+        "en": "Coding Plan (keys start with sk-sp-)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://coding.dashscope.aliyuncs.com/v1",
+      "keyUrl": "https://bailian.console.aliyun.com/cn-beijing/subscription/coding-plan",
+      "models": {
+        "path": "/models",
+        "documented": false
+      },
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort",
+        "disableThinking": {
+          "enable_thinking": false
+        }
+      },
+      "modelsDev": [
+        "alibaba-coding-plan-cn"
+      ]
+    }
+  ],
+  "keyNote": {
+    "zh": "API Key 按地域绑定，不能跨地域使用；Coding Plan 用单独的 sk-sp- 开头的 key。",
+    "en": "Keys are bound to a region and cannot be used in another; Coding Plan uses separate keys starting with sk-sp-."
+  },
+  "docs": [
+    "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope",
+    "https://help.aliyun.com/zh/model-studio/regions",
+    "https://help.aliyun.com/zh/model-studio/coding-plan",
+    "https://help.aliyun.com/zh/model-studio/context-cache"
+  ],
+  "modelsDev": [
+    "alibaba-cn"
+  ]
+}

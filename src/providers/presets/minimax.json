@@ -1,0 +1,85 @@
+{
+  "id": "minimax",
+  "name": "MiniMax",
+  "region": "cn",
+  "env": [
+    "MINIMAX_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "cn",
+      "label": {
+        "zh": "国内（minimax.cn）",
+        "en": "China (minimax.cn)"
+      },
+      "protocol": "anthropic",
+      "baseURL": "https://api.minimax.cn/anthropic",
+      "keyUrl": "https://platform.minimax.cn/user-center/basic-information/interface-key",
+      "adapter": {
+        "auth": "bearer",
+        "thinking": "adaptive"
+      },
+      "models": {
+        "path": "/v1/models"
+      }
+    },
+    {
+      "id": "global",
+      "label": {
+        "zh": "国际（minimax.io）",
+        "en": "Global (minimax.io)"
+      },
+      "protocol": "anthropic",
+      "baseURL": "https://api.minimax.io/anthropic",
+      "keyUrl": "https://platform.minimax.io/user-center/basic-information/interface-key",
+      "adapter": {
+        "auth": "bearer",
+        "thinking": "adaptive"
+      },
+      "modelsDev": [
+        "minimax"
+      ],
+      "models": {
+        "path": "/v1/models"
+      }
+    },
+    {
+      "id": "global-openai",
+      "label": {
+        "zh": "国际 · OpenAI 格式",
+        "en": "Global · OpenAI format"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.minimax.io/v1",
+      "keyUrl": "https://platform.minimax.io/user-center/basic-information/interface-key",
+      "adapter": {
+        "reasoningFields": [
+          "reasoning_content"
+        ],
+        "replayReasoning": "reasoning_content",
+        "effortParam": "reasoning_effort"
+      },
+      "modelsDev": [
+        "minimax"
+      ],
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyNote": {
+    "zh": "国内站和国际站是两套账号。M Plan 套餐用同一地址，但要用套餐页面里的专用 key。",
+    "en": "The China and global sites are separate accounts. M Plan uses the same address with its own key from the plan page."
+  },
+  "docs": [
+    "https://platform.minimax.cn/docs/api-reference/text-anthropic-api",
+    "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+    "https://platform.minimax.io/docs/api-reference/models/anthropic/list-models",
+    "https://platform.minimax.io/docs/m-plan/quickstart",
+    "https://platform.minimax.io/docs/api-reference/text-prompt-caching"
+  ],
+  "modelsDev": [
+    "minimax-cn"
+  ]
+}

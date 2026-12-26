@@ -1,0 +1,39 @@
+{
+  "id": "mistral",
+  "name": "Mistral",
+  "region": "global",
+  "env": [
+    "MISTRAL_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "官方 API",
+        "en": "Official API"
+      },
+      "protocol": "openai",
+      "baseURL": "https://api.mistral.ai/v1",
+      "adapter": {
+        "effortParam": "reasoning_effort",
+        "streamUsage": false,
+        "cacheKey": {
+          "body": "prompt_cache_key"
+        }
+      },
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyUrl": "https://console.mistral.ai/",
+  "docs": [
+    "https://docs.mistral.ai/api/endpoint/models",
+    "https://docs.mistral.ai/inference/conversations/reasoning",
+    "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching"
+  ],
+  "modelsDev": [
+    "mistral"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "id": "gemini",
+  "name": "Google Gemini",
+  "region": "global",
+  "env": [
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY"
+  ],
+  "verifiedAt": "2026-12-25",
+  "variants": [
+    {
+      "id": "api",
+      "label": {
+        "zh": "Gemini API（OpenAI 兼容）",
+        "en": "Gemini API (OpenAI compatible)"
+      },
+      "protocol": "openai",
+      "baseURL": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "adapter": {
+        "effortParam": "reasoning_effort",
+        "stripModelPrefix": "models/"
+      },
+      "models": {
+        "path": "/models"
+      }
+    }
+  ],
+  "keyUrl": "https://aistudio.google.com/apikey",
+  "docs": [
+    "https://ai.google.dev/gemini-api/docs/openai"
+  ],
+  "modelsDev": [
+    "google"
+  ]
+}
