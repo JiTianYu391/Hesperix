@@ -4,7 +4,7 @@ Open-source terminal coding agent. Bring your own model; reuse the Agent Skills,
 
 [简体中文](README.zh-CN.md) · [Compatibility](COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 
-> Early release 0.1.2. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
+> Early release 0.1.3. Claude Agent has been tested with Haiku 5.5 for local login, model discovery and tool calls. Most other provider tests use simulated servers. Please report issues.
 
 - **Your model.** DeepSeek, Kimi, GLM, Qwen, MiniMax, Volcengine Ark, SiliconFlow, Anthropic, OpenAI, Gemini, xAI, Mistral, OpenRouter, local Ollama and LM Studio, and any endpoint that speaks the OpenAI or Anthropic protocol. Model lists come live from the vendor.
 - **Your setup.** Reads `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, hooks, sub-agents and plugins as they are, and never writes to them.

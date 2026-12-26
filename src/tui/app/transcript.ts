@@ -1,6 +1,7 @@
 import type { PaintContext } from '../node.ts'
 import { type Line, paintLine } from '../spans.ts'
 import { type Entry, type Rendered, renderEntry, type RenderOptions } from './entries.ts'
+import { StreamFade } from './stream-fade.ts'
 
 interface Slot {
   entry: Entry
@@ -19,6 +20,7 @@ const KEEP = 600
  * position is anchored to an entry, so late measurements never move the view.
  */
 export class Transcript {
+  private fades = new Map<Entry, StreamFade>()
   private slots: Slot[] = []
   follow = true
   private top = { i: 0, off: 0 }
@@ -47,6 +49,8 @@ export class Transcript {
   }
 
   push<T extends Entry>(entry: T): T {
+    const stream = (entry.kind === 'text' || entry.kind === 'thinking') && entry.live && this.follow
+    if (stream) this.fades.set(entry, new StreamFade())
     this.slots.push({ entry, h: this.guess(entry), measured: false, key: '', r: null })
     if (!this.follow) this.newSince++
     this.measureFrom = Math.min(this.measureFrom, this.slots.length - 1)
@@ -61,6 +65,7 @@ export class Transcript {
   remove(entry: Entry): void {
     const i = this.slots.findLastIndex(s => s.entry === entry)
     if (i < 0) return
+    this.fades.delete(entry)
     this.rendered.delete(this.slots[i]!)
     this.slots.splice(i, 1)
     if (this.top.i > i) this.top.i--
@@ -68,6 +73,7 @@ export class Transcript {
   }
   replace(entries: Entry[]): void {
     this.slots = entries.map(entry => ({ entry, h: this.guess(entry), measured: false, key: '', r: null }))
+    this.fades.clear()
     this.rendered.clear()
     this.follow = true
     this.top = { i: 0, off: 0 }
@@ -93,8 +99,9 @@ export class Transcript {
     // Before the first paint there is no width to render for.
     if (!o) return s.h
     const hover = this.hover === s.entry
-    const key = `${this.epoch}|${s.entry.v}|${s.entry.open}|${hover}`
-    if (s.r && s.key === key && !s.r.live) return s.h
+    const clock = s.entry.kind === 'thinking' && s.entry.live ? Math.floor((o.now - s.entry.t0) / 1000) : ''
+    const key = `${this.epoch}|${s.entry.v}|${s.entry.open}|${hover}|${clock}`
+    if (s.r && s.key === key && (!s.r.live || s.entry.kind === 'thinking')) return s.h
     s.r = renderEntry(s.entry, { ...o, hover })
     s.key = key
     this.rendered.add(s)
@@ -229,7 +236,7 @@ export class Transcript {
     return k < 0 ? [] : (this.slots[lo]!.r?.lines[k] ?? [])
   }
 
-  paint(ctx: PaintContext, o: Omit<RenderOptions, 'hover' | 'now' | 'theme' | 'width'>): void {
+  paint(ctx: PaintContext, o: Omit<RenderOptions, 'hover' | 'now' | 'theme' | 'width'> & { fade?: boolean }): void {
     const { rect, clip, buf } = ctx
     this.viewH = rect.h
     this.options = { ...o, now: Date.now(), theme: ctx.theme, width: rect.w, hover: false }
@@ -240,17 +247,28 @@ export class Transcript {
       this.measureFrom = 0
     }
     if (rect.w < 4 || rect.h < 1) return
+    if (!this.follow || !o.animation || o.fade === false) this.fades.clear()
+    const pending = this.fades
+    if (pending.size) this.fades = new Map()
     if (this.follow) this.anchorBottom()
     else this.normalise()
     let y = rect.y - this.top.off
     for (let i = this.top.i; i < this.slots.length && y < rect.y + rect.h; i++) {
       const s = this.slots[i]!
       this.measure(i)
-      if (s.r!.live) ctx.animate(o.animation ? 66 : 1000)
+      const e = s.entry
+      if (s.r!.live) ctx.animate(e.kind === 'thinking' ? 1000 - ((this.options.now - e.t0) % 1000) : o.animation ? 66 : 1000)
       let row = y + (i && s.h ? 1 : 0)
+      const top = row
       for (const l of s.r!.lines) {
         if (row >= rect.y && row < rect.y + rect.h) paintLine(buf, rect.x, row, l, clip)
         row++
+      }
+      const fade = pending.get(e)
+      if (fade && (e.kind === 'text' || (e.kind === 'thinking' && o.thinking !== 'hidden'))) {
+        const open = e.open ?? o.thinking === 'expanded'
+        const mode = e.kind === 'text' ? 'text' : open ? 'expanded' : 'collapsed'
+        if (fade.paint(ctx, top, row, e.text.length, mode) || e.live) this.fades.set(e, fade)
       }
       y += s.h
     }

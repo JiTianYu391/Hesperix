@@ -7,7 +7,7 @@ import { diffRows } from '../diff-view.ts'
 import { MarkdownView } from '../markdown.ts'
 import { type Line, lineWidth, truncateLine, wrapLine } from '../spans.ts'
 import type { Theme } from '../theme.ts'
-import { sanitize } from '../width.ts'
+import { graphemes, graphemeWidth, sanitize, stringWidth } from '../width.ts'
 import { duration } from './format.ts'
 
 interface Base {
@@ -185,8 +185,18 @@ export function renderEntry(e: Entry, o: RenderOptions): Rendered {
       const has = e.text.trim().length > 0
       const label = e.live ? L(`∴ 思考 ${secs}`, `∴ Thinking ${secs}`) : L(`∴ 思考了 ${secs}`, `∴ Thought for ${secs}`)
       const head: Line = [{ text: label, style: s }]
-      if (e.live && !open) head.push({ text: `  ${lastThought(e.text)}`, style: { ...s, fg: t.faint, attrs: Attr.italic } })
-      else if (has) head.push({ text: open ? ' ▾' : ' ▸', style: s })
+      if (e.live && !open) {
+        let preview = lastThought(e.text)
+        let room = width - lineWidth(head) - 2
+        const clipped = stringWidth(preview) > room
+        if (clipped) {
+          const letters = graphemes(preview)
+          let i = letters.length
+          while (i && (room -= graphemeWidth(letters[i - 1]!)) >= 1) i--
+          preview = letters.slice(i).join('')
+        }
+        head.push({ text: clipped ? '  …' : '  ', style: s }, { text: preview, style: { ...s, attrs: Attr.italic } })
+      } else if (has) head.push({ text: open ? ' ▾' : ' ▸', style: s })
       const lines: Line[] = [truncateLine(head, width)]
       if (open && has) {
         const body = sanitize(e.text.trim()).split('\n').flatMap(l => wrapLine([{ text: l, style: { fg, attrs: Attr.italic } }], Math.max(8, width - 2)))

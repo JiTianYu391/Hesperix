@@ -510,7 +510,7 @@ export class UI {
 
   // --- Effort and supercode -----------------------------------------------
 
-  private get rich(): boolean {
+  get rich(): boolean {
     return this.animation && this.screen.term.depth !== 'none' && this.screen.term.depth !== '16'
   }
   private playRipple(origin: { x: number; y: number }): void {

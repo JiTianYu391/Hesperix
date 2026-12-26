@@ -192,7 +192,7 @@ describe('entries', () => {
   const text = (e: Entry, x: Partial<RenderOptions> = {}) => renderEntry(e, { ...o, ...x }).lines.map(l => lineText(l).trimEnd())
   it('shows thinking as one line', () => {
     const live = make.thinking('先看看。所以 token 会立刻被当成过期，然后', 0, 0, true)
-    expect(text(live)).toEqual(['∴ 思考 12s  所以 token 会立刻被当成过期…'])
+    expect(text(live)[0]).toMatch(/^∴ 思考 12s  ….*过期，然后$/)
     const done = make.thinking('a\nb', 0, 12_000)
     expect(text(done)).toEqual(['∴ 思考了 12s ▸'])
     done.open = true
@@ -232,6 +232,60 @@ describe('transcript', () => {
     return t
   }
   const opt = { animation: false, colors: false, thinking: 'collapsed' as const }
+  const frame = (t: Transcript, now: number, thinking: RenderOptions['thinking'] = 'expanded', animation = true) => {
+    const c = ctxFor(32, 5, now)
+    t.paint(c, { ...opt, animation, thinking })
+    return c
+  }
+  it('stagger-fades wide thinking glyphs without fading the clock or restarting on append', () => {
+    const t = new Transcript()
+    const e = t.push<Extract<Entry, { kind: 'thinking' }>>({ kind: 'thinking', text: '逐字思考', live: true, t0: Date.now(), ms: 0, v: 0 })
+    const a = frame(t, 0)
+    const b = frame(t, 200)
+    expect(a.buf.fg[0]).toBe(DARK.thinking)
+    expect(a.buf.fg[34]).not.toBe(DARK.thinking)
+    expect(b.buf.fg[34]).not.toBe(a.buf.fg[34])
+    expect(b.buf.fg[34]).toBe(b.buf.fg[35])
+    expect(b.buf.fg[34]).not.toBe(b.buf.fg[40])
+    e.text += '中'
+    e.live = false
+    t.touch(e)
+    const c = frame(t, 510)
+    expect(c.buf.fg[34]).toBe(DARK.thinking)
+    expect(c.buf.fg[42]).toBe(a.buf.fg[34])
+    expect(c.animated).toBeGreaterThan(0)
+    const d = frame(t, 1000)
+    expect(d.buf.fg[42]).toBe(DARK.thinking)
+    expect(d.animated).toBe(0)
+    expect(rows(d)).toEqual(rows(c))
+  })
+  it('keeps the visible end of a rolling preview bright while fading the newest glyph', () => {
+    const t = new Transcript()
+    const e = t.push<Extract<Entry, { kind: 'thinking' }>>({ kind: 'thinking', text: '这是一个需要滚动查看的长句子', live: true, t0: Date.now(), ms: 0, v: 0 })
+    frame(t, 0, 'collapsed')
+    e.text += '啊'
+    t.touch(e)
+    const c = frame(t, 700, 'collapsed')
+    expect(rows(c)[0]).toMatch(/句子啊$/)
+    const i = stringWidth(rows(c)[0]!) - 2
+    expect(c.buf.fg[i]).not.toBe(DARK.thinking)
+    expect(c.buf.fg[i - 2]).toBe(DARK.thinking)
+  })
+  it('finishes a one-frame Markdown stream in the original colours and skips restored history', () => {
+    const t = new Transcript()
+    const e = t.push<Extract<Entry, { kind: 'text' }>>({ kind: 'text', text: '**hello** 世界', live: true, v: 0 })
+    e.live = false
+    t.touch(e)
+    const a = frame(t, 0)
+    const b = frame(t, 700)
+    expect(a.buf.fg).not.toEqual(b.buf.fg)
+    expect(a.buf.ch).toEqual(b.buf.ch)
+    expect(a.buf.attrs).toEqual(b.buf.attrs)
+    t.replace([e])
+    expect(frame(t, 0).buf.fg).toEqual(b.buf.fg)
+    t.push(make.text('another', true))
+    expect(frame(t, 0, 'expanded', false).animated).toBe(0)
+  })
   it('follows, stops following on scroll, counts new messages, returns', () => {
     const t = make5000(50)
     const c = ctxFor(60, 20)

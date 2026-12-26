@@ -37,7 +37,7 @@ function Conversation({ ui }: { ui: UI }) {
         marginLeft={1}
         marginRight={1}
         paint={c => {
-          tr.paint(c, { animation: ui.animation, colors: ui.colors, thinking: ui.rt.config.thinking ?? 'collapsed' })
+          tr.paint(c, { animation: ui.animation, fade: ui.rich, colors: ui.colors, thinking: ui.rt.config.thinking ?? 'collapsed' })
           // The button below is laid out by React, scrolling is not.
           if (tr.follow !== follow || tr.unread !== unread) queueMicrotask(() => ui.bump())
           c.selectable({ id: 'chat', rect: c.rect, scroll: tr.scrollTop, row: tr.row, scrollBy: d => tr.scrollBy(d) })
