@@ -236,7 +236,8 @@ describe('agent', () => {
     await go(rt, 'x')
     expect(fake.requests[0]!.body.reasoning_effort).toBe('high')
     await rt.selectModel({ provider: 'fake', id: 'plain' })
-    expect(rt.effectiveEffort()).toBeUndefined()
+    // No declared levels: the default ladder applies, supercode sends xhigh.
+    expect(rt.effectiveEffort()).toBe('xhigh')
     await expect(rt.selectModel({ provider: 'fake', id: 'gone' })).rejects.toBeInstanceOf(ModelGone)
   })
   it('removes its own keys from tool output', async () => {
