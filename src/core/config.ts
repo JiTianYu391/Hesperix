@@ -45,6 +45,8 @@ export interface Config {
   permissions?: { allow?: string[]; deny?: string[]; ask?: string[] }
   supercode?: { concurrency?: number; maxAgents?: number; tokenBudget?: number }
   autoCompact?: boolean
+  /** Offer the standard effort ladder to models that declare none. Default on. */
+  defaultEffort?: boolean
   updateCheck?: boolean
   disabledSkills?: string[]
   /** Names of MCP servers switched off in /mcp. */
