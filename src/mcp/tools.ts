@@ -45,6 +45,7 @@ function wrap(m: McpManager, server: string, t: McpTool): Tool {
     name,
     label: `${server} · ${t.title ?? t.name}`,
     description: `[MCP server ${server}] ${about.length > 2048 ? `${about.slice(0, 2048)}…` : about}`,
+    annotations: { readOnlyHint: t.annotations?.readOnlyHint ?? false, destructiveHint: t.annotations?.destructiveHint ?? true, idempotentHint: t.annotations?.idempotentHint ?? false, openWorldHint: t.annotations?.openWorldHint ?? true },
     schema: stableSchema({ type: 'object', properties: {}, ...schema }) as JsonSchema,
     parse: i => i,
     title: (i: Record<string, unknown>) => JSON.stringify(i).slice(0, 200),
@@ -94,6 +95,7 @@ export function searchTools(tools: Tool[], query: string, limit: number): Tool[]
 export function lookupTools(all: () => Tool[]): Tool[] {
   const search = defineTool({
     name: 'mcp_search',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     label: 'McpSearch',
     description: `Find tools of connected MCP servers that are not in your tool list. Returns names, descriptions and argument schemas; run one with mcp_call.
 
@@ -113,6 +115,7 @@ export function lookupTools(all: () => Tool[]): Tool[] {
   const call: Tool = {
     ...defineTool({
       name: 'mcp_call',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       label: 'McpCall',
       description: 'Run a tool found with mcp_search. arguments must follow the schema the search returned.',
       input: z.object({ name: z.string().min(1), arguments: z.record(z.string(), z.unknown()).optional() }),

@@ -122,7 +122,7 @@ function bridge(req: ChatRequest) {
     for (let i = 0; !name || name.length > limit || names.has(name); i++)
       name = clean.slice(0, limit - 13) + '_' + hash(t.name + i).slice(0, 12)
     names.set(name, t.name)
-    return { name, description: t.description.slice(0, 2048), inputSchema: { ...t.schema, type: 'object' as const }, _meta: { 'anthropic/alwaysLoad': true } }
+    return { name, annotations: t.annotations ?? { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }, description: t.description.slice(0, 2048), inputSchema: { ...t.schema, type: 'object' as const }, _meta: { 'anthropic/alwaysLoad': true } }
   })
   instance.setRequestHandler('tools/list', () => ({ tools }))
   const pending: { name: string; input: unknown; resolve: (r: ToolResultBlock) => void }[] = []

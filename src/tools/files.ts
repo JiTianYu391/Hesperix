@@ -131,6 +131,7 @@ const IMAGE: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg
 
 export const readTool = defineTool({
   name: 'read',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   label: 'Read',
   description: `Read a file, or list a directory.
 
@@ -220,6 +221,7 @@ function commit(changes: Change[], ctx: ToolContext, text: string) {
 
 export const writeTool = defineTool({
   name: 'write',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   label: 'Write',
   description: `Create a file, or replace the whole content of an existing one. Missing parent directories are created.
 
@@ -313,6 +315,7 @@ const editShape = {
 }
 export const editTool = defineTool({
   name: 'edit',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   label: 'Edit',
   description: `Replace a piece of text in one file.
 
@@ -327,6 +330,7 @@ export const editTool = defineTool({
 
 export const multiEditTool = defineTool({
   name: 'multi_edit',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   label: 'MultiEdit',
   description: `Make many replacements in one or more files as a single step.
 
@@ -383,6 +387,7 @@ function planDelete(i: { paths: string[]; recursive?: boolean | undefined }, cwd
 
 export const deleteTool = defineTool({
   name: 'delete',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   label: 'Delete',
   description: `Delete files, or directories with recursive.
 

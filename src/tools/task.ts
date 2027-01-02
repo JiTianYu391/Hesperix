@@ -16,6 +16,7 @@ export interface TaskHost {
 export function taskTool(host: TaskHost): Tool {
   return defineTool({
     name: 'task',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     label: 'Task',
     get description() {
       return `Start a sub-agent that works on its own and returns one final report.

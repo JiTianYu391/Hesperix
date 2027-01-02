@@ -4,6 +4,7 @@ import { defineTool, ToolError } from './tool.ts'
 
 export const todoTool = defineTool({
   name: 'todo',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   label: 'Todo',
   description: `Keep a task list that the user can see. Each call replaces the whole list.
 

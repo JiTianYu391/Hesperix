@@ -49,6 +49,7 @@ function dirOf(p: string | undefined, cwd: string): string {
 
 export const globTool = defineTool({
   name: 'glob',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   label: 'Glob',
   description: `Find files by name, newest first.
 
@@ -74,6 +75,7 @@ export const globTool = defineTool({
 
 export const grepTool = defineTool({
   name: 'grep',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   label: 'Grep',
   description: `Search file contents with a regular expression (ripgrep syntax).
 

@@ -15,6 +15,7 @@ export const gitCommand = (i: Input): string => `git ${words(i).map(quote).join(
 
 export const gitTool = defineTool({
   name: 'git',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   label: 'Git',
   description: `Run one git command in the workspace. Reading (status, diff, log, show, blame, …) needs no confirmation.
 

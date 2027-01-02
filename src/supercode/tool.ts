@@ -19,6 +19,7 @@ export interface OrchestrateHost extends Omit<RunHost, 'progress' | 'limits'> {
 export function orchestrateTool(host: OrchestrateHost): Tool {
   return defineTool({
     name: 'orchestrate',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     label: 'Orchestrate',
     description: `Carry out a large job with several agents, following a task graph you design. Only available while the user has supercode switched on; otherwise it is refused.
 
@@ -66,6 +67,7 @@ export function orchestrateTool(host: OrchestrateHost): Tool {
 export const verdictTool = (submit: (v: Verdict) => void): Tool =>
   defineTool({
     name: 'verdict',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     label: 'Verdict',
     description: 'Reviewers only: hand in the conclusion of a review, exactly once, at the end.',
     input: z.object({

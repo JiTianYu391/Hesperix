@@ -140,6 +140,7 @@ export interface SkillHost {
 export const skillTool = (host: SkillHost): Tool =>
   defineTool({
     name: 'skill',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     label: 'Skill',
     description: `Load the instructions of a skill from the list in the system prompt.
 

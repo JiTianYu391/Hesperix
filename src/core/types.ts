@@ -94,6 +94,7 @@ export interface ToolSpec {
   name: string
   description: string
   schema: JsonSchema
+  annotations?: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }
 }
 
 export const textOf = (m: Message): string => m.blocks.flatMap(b => (b.type === 'text' && !b.hidden ? [b.text] : [])).join('')

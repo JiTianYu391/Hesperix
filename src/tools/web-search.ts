@@ -147,6 +147,7 @@ export interface SearchHost {
 export function webSearchTool(host: SearchHost): Tool {
   return defineTool({
     name: 'web_search',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     label: 'Search',
     description: `Search the web and return titles, addresses and excerpts.
 

@@ -14,6 +14,7 @@ const firstLine = (s: string): string => {
 
 export const bashTool = defineTool({
   name: 'bash',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   label: 'Bash',
   get description() {
     const name = findShell().name

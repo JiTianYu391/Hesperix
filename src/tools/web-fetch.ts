@@ -46,6 +46,7 @@ function decode(buf: Buffer, type: string): string {
 
 export const webFetchTool = defineTool({
   name: 'web_fetch',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   label: 'Fetch',
   description: `Fetch a web page or text file by URL and return it as Markdown or plain text.
 

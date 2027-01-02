@@ -53,6 +53,7 @@ export interface Tool<I = any> {
   preview?(input: I, ctx: Pick<ToolContext, 'cwd' | 'root' | 'seen'>): FileDiff[]
   /** May run at the same time as other parallel calls. */
   parallel?: boolean
+  annotations?: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }
   run(input: I, ctx: ToolContext): Promise<ToolOutput>
   /** For a tool that only passes on to another: permissions, hooks and the interface then deal with that one. */
   resolve?(input: I): { tool: Tool; input: Record<string, unknown> }
@@ -84,7 +85,7 @@ export function defineTool<S extends z.ZodObject>(t: Omit<Tool<z.output<S>>, 'sc
   }
 }
 
-export const toolSpec = (t: Tool): ToolSpec => ({ name: t.name, description: t.description, schema: t.schema })
+export const toolSpec = (t: Tool): ToolSpec => ({ name: t.name, description: t.description, schema: t.schema, ...(t.annotations ? { annotations: t.annotations } : {}) })
 
 /** Shortens a long result and says where the rest is. */
 export function shorten(s: string, max: number, ctx: Pick<ToolContext, 'keep'>, note?: string): string {
