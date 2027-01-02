@@ -179,6 +179,7 @@ describe('effort', () => {
     expect(resolveEffort(undefined, undefined, u)?.source).toBe('config')
     expect(resolveEffort(undefined, undefined, undefined)).toEqual({ levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'medium', source: 'default' })
     expect(resolveEffort(undefined, undefined, undefined, false)).toBeUndefined()
+    expect(resolveEffort(info([]), info([], { source: 'models.dev' }), undefined)?.source).toBe('default')
   })
   it('steps down when the new model lacks a level', () => {
     expect(lowerTo(info(['low', 'medium', 'high']), 'max')).toBe('high')
