@@ -69,6 +69,9 @@ const indentLines = (ls: Line[], first: string, rest: string, style: Style): Lin
 
 /** The newest thought, cut to one line. */
 export function lastThought(text: string): string {
+  // GPT summaries are **Header** sections; the newest header is the preview.
+  const heads = [...sanitize(text).matchAll(/\*\*([^*\n]+)\*\*/g)]
+  if (heads.length) return heads.at(-1)![1]!.trim()
   const t = sanitize(text).replace(/[#*`>]+/g, '').replace(/\s+/g, ' ').trim()
   const parts = t.split(/(?<=[。！？!?;；])\s*|(?<=\.)\s+/).filter(Boolean)
   const last = parts.at(-1) ?? ''
@@ -199,7 +202,7 @@ export function renderEntry(e: Entry, o: RenderOptions): Rendered {
       } else if (has) head.push({ text: open ? ' ▾' : ' ▸', style: s })
       const lines: Line[] = [truncateLine(head, width)]
       if (open && has) {
-        const body = sanitize(e.text.trim()).split('\n').flatMap(l => wrapLine([{ text: l, style: { fg, attrs: Attr.italic } }], Math.max(8, width - 2)))
+        const body = sanitize(e.text.trim()).replace(/\*\*([^*\n]+)\*\*/g, '$1').split('\n').flatMap(l => wrapLine([{ text: l, style: { fg, attrs: Attr.italic } }], Math.max(8, width - 2)))
         lines.push(...body.map((l): Line => [{ text: '  ' }, ...l]))
       }
       return { lines, live: !!e.live, ...(has ? { toggle: 1 } : {}) }

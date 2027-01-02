@@ -201,6 +201,7 @@ describe('entries', () => {
     expect(text(make.thinking('', 0, 3000))).toEqual(['∴ 思考了 3s'])
     expect(text(done, { thinking: 'hidden' })).toEqual([])
     expect(lastThought('Let me look. Then I will fix it')).toBe('Then I will fix it')
+    expect(lastThought('**Checking options**\n\ntext\n\n**Planning install**\n\nmore')).toBe('Planning install')
   })
   it('shows tools folded and unfolds them', () => {
     const t: ToolEntry = { v: 0, kind: 'tool', id: '1', name: 'read', label: 'Read', title: 'src/session.ts', state: 'done', t0: 0, result: { type: 'tool_result', id: '1', name: 'read', text: '1\ta\n2\tb', display: { kind: 'summary', text: '读取 2 行' } } }
