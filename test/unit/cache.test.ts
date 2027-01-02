@@ -186,6 +186,8 @@ describe('prices', () => {
     expect(b!.price).toEqual({ input: 2, output: 6, cacheRead: 0.5, tiers: [{ input: 4, output: 12, cacheRead: 1, over: 200_000 }] })
     expect(c!.price).toEqual({ input: 9, output: 9 })
     expect(d!.price).toBeUndefined()
+    expect(b!.context).toBe(262144)
+    expect(describeModels(e, [{ id: 'b' }], {}, { ...cfg, defaultContext: 524288 })[0]!.context).toBe(524288)
     expect(costOf(a!.price, { input: 1_000_000, output: 100_000, cacheRead: 800_000, cacheWrite: 100_000 })).toBeCloseTo(0.4 + 0.16 + 0.5 + 2)
     expect(costOf(b!.price, { input: 300_000, output: 0, cacheRead: 200_000 })).toBeCloseTo(0.4 + 0.2)
   })

@@ -168,7 +168,7 @@ function toolSupport(m: Raw, dev: Raw | undefined): boolean | undefined {
 }
 
 /** Normalises raw entries: vendor fields first, then models.dev, then the user's overrides. */
-export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, Raw>, cfg: Pick<Config, 'aliases' | 'modelOverrides' | 'defaultEffort'>): ModelInfo[] {
+export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, Raw>, cfg: Pick<Config, 'aliases' | 'modelOverrides' | 'defaultEffort' | 'defaultContext'>): ModelInfo[] {
   const strip = e.adapter.stripModelPrefix
   const items = raw.map(m => ({ m, id: strip && String(m.id).startsWith(strip) ? String(m.id).slice(strip.length) : String(m.id) }))
   const aliases: Record<string, string> = {}
@@ -181,7 +181,7 @@ export function describeModels(e: Endpoint, raw: Raw[], catalog: Record<string, 
     const dev = catalog[id] ?? catalog[id.split('/').pop()!] ?? (typeof m.resolvedModel === 'string' ? catalog[m.resolvedModel] : undefined)
     const limit = obj(dev?.limit)
     const over = cfg.modelOverrides[refKey({ provider: e.id, id })] ?? {}
-    const context = over.context ?? num(m.context_window, m.context_length, m.max_context_length, m.max_input_tokens, m.max_model_len, limit?.context)
+    const context = over.context ?? num(m.context_window, m.context_length, m.max_context_length, m.max_input_tokens, m.max_model_len, limit?.context) ?? cfg.defaultContext ?? 262144
     const maxOutput = over.maxOutput ?? num(m.max_output_tokens, e.protocol === 'anthropic' ? m.max_tokens : undefined, obj(m.top_provider)?.max_completion_tokens, limit?.output)
     const effort = resolveEffort(effortFromApi(m), dev && m.supportsEffort !== false ? effortFromModelsDev(dev) : undefined, over.effort, cfg.defaultEffort !== false)
     const types = obj(obj(obj(m.capabilities)?.thinking)?.types)

@@ -47,6 +47,8 @@ export interface Config {
   autoCompact?: boolean
   /** Offer the standard effort ladder to models that declare none. Default on. */
   defaultEffort?: boolean
+  /** Context window assumed for models that declare none. Default 262144. */
+  defaultContext?: number
   updateCheck?: boolean
   disabledSkills?: string[]
   /** Names of MCP servers switched off in /mcp. */
