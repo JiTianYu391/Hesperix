@@ -80,7 +80,7 @@ export function buildOpenAIBody(req: ChatRequest): Param {
   if (a.cacheControl && model.price?.cacheWrite) mark(body.messages as Param[])
   if (effort === 'off') Object.assign(body, a.disableThinking ?? {})
   else if (effort && a.effortParam === 'reasoning.effort') body.reasoning = { effort }
-  else if (effort && a.effortParam) body.reasoning_effort = effort
+  else if (effort) body.reasoning_effort = effort
   return body
 }
 

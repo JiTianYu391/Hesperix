@@ -5,7 +5,7 @@ export interface EffortInfo {
   levels: string[]
   default?: string
   canDisable?: boolean
-  source: 'api' | 'models.dev' | 'config'
+  source: 'api' | 'models.dev' | 'config' | 'default'
 }
 
 const ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -72,10 +72,13 @@ export function effortFromModelsDev(m: Obj): EffortInfo | undefined {
   return build(strings(eff?.values) ?? [], eff?.default, toggle || undefined, 'models.dev')
 }
 
-export function resolveEffort(api: EffortInfo | undefined, dev: EffortInfo | undefined, user: ModelOverride['effort']): EffortInfo | undefined {
+export function resolveEffort(api: EffortInfo | undefined, dev: EffortInfo | undefined, user: ModelOverride['effort']): EffortInfo {
   if (api) return api
   if (dev) return dev
-  return user ? build(user.levels, user.default, user.canDisable, 'config') : undefined
+  if (user) return build(user.levels, user.default, user.canDisable, 'config')!
+  // Unknown model: offer the standard ladder (Anthropic output_config.effort
+  // and OpenAI reasoning.effort share low/medium/high/xhigh/max).
+  return { levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'medium', source: 'default' }
 }
 
 /** Best level for a model that lacks the wanted one: the strongest that is not stronger. */
