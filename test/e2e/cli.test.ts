@@ -48,7 +48,7 @@ describe('hesperix -p', () => {
     expect(r.code).toBe(1)
     expect(r.err).toContain('Invalid key')
     expect((await cli(['-p', 'x', '--output', 'xml'], s)).code).toBe(2)
-    expect((await cli(['-p', 'x', '--effort', 'max'], s)).err).toContain('has no level')
+    expect((await cli(['-p', 'x', '--effort', 'bogus'], s)).err).toContain('has no level')
     expect((await cli(['-p', 'x'], sandbox())).code).toBe(2)
     fake.models = [{ id: 'other' }]
     expect((await cli(['-p', 'x'], sandbox(fake.url))).err).toContain('no longer offered')
